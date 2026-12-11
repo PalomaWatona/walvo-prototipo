@@ -1,0 +1,167 @@
+// Datos ficticios del prototipo de Walvo. Ningún nombre ni RUT corresponde a personas o empresas reales.
+
+function diasDesdeHoy(n) {
+  const d = new Date();
+  d.setDate(d.getDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+function momentoHace(dias, hora = 10) {
+  const d = new Date();
+  d.setDate(d.getDate() - dias);
+  d.setHours(hora, 0, 0, 0);
+  return d.toISOString();
+}
+
+const CATEGORIAS = [
+  { id: 'aseo', nombre: 'Hogar y limpieza', icono: '🧹', desc: 'Aseo por bloques, tapices, vidrios, sanitización' },
+  { id: 'mascotas', nombre: 'Mascotas', icono: '🐾', desc: 'Peluquería móvil, vacunas, microchip' },
+  { id: 'belleza', nombre: 'Belleza y bienestar', icono: '💅', desc: 'Manicure, barbería, masajes' },
+  { id: 'auto', nombre: 'Automotriz', icono: '🚗', desc: 'Lavado móvil, aceite, batería' },
+  { id: 'eventos', nombre: 'Eventos y clases', icono: '🎉', desc: 'Coffee break, clases particulares' },
+];
+
+const COMUNAS = ['Rancagua', 'Machalí', 'Graneros', 'Puente Alto', 'La Florida', 'Ñuñoa', 'Providencia', 'Las Condes'];
+
+const PRESTADORES = [
+  { id: 'p1', nombre: 'Brillo Hogar SpA', tipo: 'empresa', rut: '77.111.222-3', rating: 4.8, resenas: 126, desde: 2019,
+    comunas: ['Rancagua', 'Machalí', 'Graneros'], color: '#1F4FD8',
+    bio: 'Empresa de aseo residencial con técnicos propios capacitados. Insumos y equipos incluidos en cada servicio.',
+    tecnicos: ['Jorge Muñoz', 'Daniela Soto', 'Luis Herrera'] },
+  { id: 'p2', nombre: 'Valentina Paredes', tipo: 'independiente', rut: '19.876.543-2', rating: 4.9, resenas: 58, desde: 2021,
+    comunas: ['Rancagua', 'Machalí'], color: '#C2410C',
+    bio: 'Peluquera canina certificada. Atiendo a domicilio en furgón equipado con agua caliente y secado.' },
+  { id: 'p3', nombre: 'AutoSpa Móvil Ltda.', tipo: 'empresa', rut: '77.333.444-5', rating: 4.7, resenas: 210, desde: 2018,
+    comunas: ['Rancagua', 'Graneros', 'Puente Alto', 'La Florida'], color: '#0F766E',
+    bio: 'Lavado y mantención de vehículos donde lo tengas estacionado. Usamos productos biodegradables.',
+    tecnicos: ['Matías Rojas', 'Felipe Contreras'] },
+  { id: 'p4', nombre: 'Camilo Fuentes', tipo: 'independiente', rut: '18.765.432-1', rating: 4.6, resenas: 37, desde: 2022,
+    comunas: ['Puente Alto', 'La Florida', 'Ñuñoa'], color: '#7C3AED',
+    bio: 'Barbero con 6 años de experiencia. Llevo todo lo necesario para atender en tu casa.' },
+  { id: 'p5', nombre: 'Sanitiza Valle SpA', tipo: 'empresa', rut: '77.555.666-7', rating: 4.8, resenas: 89, desde: 2016,
+    comunas: ['Rancagua', 'Machalí', 'Graneros', 'Providencia', 'Las Condes'], color: '#15803D',
+    bio: 'Sanitización y control de plagas con certificado de aplicación y productos autorizados.',
+    tecnicos: ['Rodrigo Vera', 'Pamela Núñez'] },
+  { id: 'p6', nombre: 'Francisca Leiva', tipo: 'independiente', rut: '17.654.321-K', rating: 4.9, resenas: 74, desde: 2020,
+    comunas: ['Ñuñoa', 'Providencia', 'Las Condes'], color: '#DB2777',
+    bio: 'Manicurista y masoterapeuta. Camilla portátil y materiales esterilizados.' },
+  { id: 'p7', nombre: 'VetMóvil Patitas SpA', tipo: 'empresa', rut: '77.777.888-9', rating: 4.9, resenas: 143, desde: 2017,
+    comunas: ['Rancagua', 'Machalí', 'Puente Alto', 'La Florida', 'Ñuñoa'], color: '#0369A1',
+    bio: 'Veterinarios a domicilio para vacunas, microchip y desparasitación. Entregamos certificado.',
+    tecnicos: ['Dra. Ignacia Bravo', 'Dr. Martín Silva'] },
+  { id: 'p8', nombre: 'Sabores del Valle Banquetería', tipo: 'empresa', rut: '77.999.000-1', rating: 4.7, resenas: 51, desde: 2015,
+    comunas: ['Rancagua', 'Machalí', 'Graneros'], color: '#B45309',
+    bio: 'Banquetería para reuniones y celebraciones. Incluye montaje, vajilla y retiro.',
+    tecnicos: ['Equipo de montaje'] },
+  { id: 'p9', nombre: 'Tomás Araya', tipo: 'independiente', rut: '20.123.456-7', rating: 4.8, resenas: 29, desde: 2023,
+    comunas: ['Ñuñoa', 'Providencia', 'La Florida'], color: '#4338CA',
+    bio: 'Profesor de matemáticas. Clases para enseñanza media y preparación de la PAES.' },
+];
+
+const SERVICIOS = [
+  { id: 's1', prestadorId: 'p1', cat: 'aseo', nombre: 'Aseo residencial, bloque de 4 horas', precio: 32000, unidad: 'bloque de 4 h', duracion: '4 h',
+    incluye: ['1 técnico con insumos y equipos', 'Cocina, baños y dormitorios', 'Aspirado y trapeado de pisos', 'Retiro de basura'] },
+  { id: 's2', prestadorId: 'p1', cat: 'aseo', nombre: 'Aseo residencial, bloque de 8 horas', precio: 58000, unidad: 'bloque de 8 h', duracion: '8 h',
+    incluye: ['2 técnicos con insumos y equipos', 'Limpieza profunda de cocina y baños', 'Interior de muebles y ventanas', 'Retiro de basura'] },
+  { id: 's3', prestadorId: 'p1', cat: 'aseo', nombre: 'Lavado de sofá de 3 cuerpos', precio: 35000, unidad: 'por sofá', duracion: '2 h',
+    incluye: ['Aspirado previo', 'Lavado con inyección y extracción', 'Desmanchado', 'Secado rápido'] },
+  { id: 's4', prestadorId: 'p5', cat: 'aseo', nombre: 'Sanitización de casa hasta 100 m²', precio: 45000, unidad: 'por vivienda', duracion: '2 h',
+    incluye: ['Nebulización de todos los ambientes', 'Productos autorizados', 'Certificado de aplicación'] },
+  { id: 's5', prestadorId: 'p1', cat: 'aseo', nombre: 'Limpieza de vidrios (hasta 10 ventanas)', precio: 25000, unidad: 'hasta 10 ventanas', duracion: '2 h',
+    incluye: ['Vidrios por ambos lados', 'Marcos y rieles', 'Hasta segundo piso con acceso seguro'] },
+  { id: 's6', prestadorId: 'p2', cat: 'mascotas', nombre: 'Peluquería canina, raza pequeña', precio: 18000, unidad: 'por mascota', duracion: '1 h 30 min',
+    incluye: ['Baño con shampoo hipoalergénico', 'Corte de pelo y uñas', 'Limpieza de oídos', 'Perfume'] },
+  { id: 's7', prestadorId: 'p2', cat: 'mascotas', nombre: 'Peluquería canina, raza mediana', precio: 24000, unidad: 'por mascota', duracion: '2 h',
+    incluye: ['Baño con shampoo hipoalergénico', 'Corte de pelo y uñas', 'Limpieza de oídos', 'Perfume'] },
+  { id: 's8', prestadorId: 'p7', cat: 'mascotas', nombre: 'Vacuna antirrábica a domicilio', precio: 15000, unidad: 'por mascota', duracion: '30 min',
+    incluye: ['Revisión general', 'Vacuna', 'Certificado de vacunación'] },
+  { id: 's9', prestadorId: 'p7', cat: 'mascotas', nombre: 'Microchip con registro', precio: 20000, unidad: 'por mascota', duracion: '30 min',
+    incluye: ['Implantación del microchip', 'Inscripción en el registro nacional', 'Certificado'] },
+  { id: 's10', prestadorId: 'p6', cat: 'belleza', nombre: 'Manicure permanente', precio: 15000, unidad: 'por sesión', duracion: '1 h',
+    incluye: ['Limado y cutículas', 'Esmaltado permanente', 'Materiales esterilizados'] },
+  { id: 's11', prestadorId: 'p6', cat: 'belleza', nombre: 'Masaje de relajación de 60 minutos', precio: 30000, unidad: 'sesión de 60 min', duracion: '1 h',
+    incluye: ['Camilla portátil', 'Aceites esenciales', 'Música ambiente'] },
+  { id: 's12', prestadorId: 'p4', cat: 'belleza', nombre: 'Corte de pelo y barba a domicilio', precio: 14000, unidad: 'por persona', duracion: '45 min',
+    incluye: ['Lavado', 'Corte a máquina y tijera', 'Perfilado de barba'] },
+  { id: 's13', prestadorId: 'p3', cat: 'auto', nombre: 'Lavado completo de auto sedán', precio: 22000, unidad: 'por vehículo', duracion: '1 h 30 min',
+    incluye: ['Lavado exterior a mano', 'Aspirado interior', 'Limpieza de vidrios y tablero', 'Brillo de neumáticos'] },
+  { id: 's14', prestadorId: 'p3', cat: 'auto', nombre: 'Lavado completo de SUV o camioneta', precio: 28000, unidad: 'por vehículo', duracion: '2 h',
+    incluye: ['Lavado exterior a mano', 'Aspirado interior', 'Limpieza de vidrios y tablero', 'Brillo de neumáticos'] },
+  { id: 's15', prestadorId: 'p3', cat: 'auto', nombre: 'Cambio de aceite y filtro (paquete cerrado)', precio: 49000, unidad: 'hasta 4 litros', duracion: '1 h',
+    incluye: ['Aceite sintético 5W-30', 'Filtro de aceite', 'Revisión de niveles', 'Retiro del aceite usado'] },
+  { id: 's16', prestadorId: 'p8', cat: 'eventos', nombre: 'Coffee break para 20 personas', precio: 90000, unidad: '20 personas', duracion: 'Montaje 1 h',
+    incluye: ['Café, té y jugos', 'Selección dulce y salada', 'Montaje y retiro', 'Vajilla'] },
+  { id: 's17', prestadorId: 'p9', cat: 'eventos', nombre: 'Clase particular de matemáticas', precio: 15000, unidad: 'clase de 1 h', duracion: '1 h',
+    incluye: ['Clase presencial', 'Guía de ejercicios', 'Resumen por correo'] },
+];
+
+const RESENAS_SEED = [
+  { prestadorId: 'p1', autor: 'Paula M.', puntaje: 5, comentario: 'Llegaron puntuales y dejaron todo impecable.', fecha: momentoHace(12) },
+  { prestadorId: 'p1', autor: 'Ricardo T.', puntaje: 4, comentario: 'Muy buen trabajo, solo faltó el horno.', fecha: momentoHace(30) },
+  { prestadorId: 'p2', autor: 'Josefa A.', puntaje: 5, comentario: 'Mi perrita quedó feliz y muy linda.', fecha: momentoHace(8) },
+  { prestadorId: 'p3', autor: 'Camila R.', puntaje: 5, comentario: 'El auto quedó como nuevo y sin moverme de la casa.', fecha: momentoHace(20) },
+  { prestadorId: 'p3', autor: 'Hernán V.', puntaje: 4, comentario: 'Buen lavado, se demoraron un poco más de lo indicado.', fecha: momentoHace(45) },
+  { prestadorId: 'p4', autor: 'Diego P.', puntaje: 5, comentario: 'Excelente corte, muy profesional.', fecha: momentoHace(5) },
+  { prestadorId: 'p5', autor: 'Lorena S.', puntaje: 5, comentario: 'Rápidos y me entregaron el certificado al tiro.', fecha: momentoHace(16) },
+  { prestadorId: 'p6', autor: 'Antonia G.', puntaje: 5, comentario: 'El mejor masaje que me han hecho.', fecha: momentoHace(9) },
+  { prestadorId: 'p7', autor: 'Sergio L.', puntaje: 5, comentario: 'Muy cariñosos con mi gato, cero estrés.', fecha: momentoHace(3) },
+  { prestadorId: 'p8', autor: 'Empresa Andes', puntaje: 4, comentario: 'Todo rico y bien presentado.', fecha: momentoHace(25) },
+  { prestadorId: 'p9', autor: 'Mónica F.', puntaje: 5, comentario: 'Mi hijo subió harto sus notas.', fecha: momentoHace(14) },
+];
+
+const CLIENTE_ACTUAL = { id: 'c1', nombre: 'Camila Rojas' };
+const PRESTADOR_ACTUAL = 'p1';
+
+function reservasSeed() {
+  return [
+    { id: 'R-1001', clienteId: 'c1', clienteNombre: 'Camila Rojas', servicioId: 's13', prestadorId: 'p3', tecnico: 'Matías Rojas',
+      comuna: 'Rancagua', direccion: 'Av. Ejemplo 123', fecha: diasDesdeHoy(-20), hora: '11:00', monto: 22000, metodo: 'Tarjeta de débito',
+      estado: 'Cerrado', codigo: '4821', calificado: true, garantiaVence: diasDesdeHoy(-6),
+      historial: [
+        { estado: 'Pagado', fecha: momentoHace(22) }, { estado: 'Aceptado', fecha: momentoHace(22, 12) },
+        { estado: 'En curso', fecha: momentoHace(20, 11) }, { estado: 'Confirmado', fecha: momentoHace(20, 13) },
+        { estado: 'Garantía vigente', fecha: momentoHace(20, 13) }, { estado: 'Cerrado', fecha: momentoHace(6), nota: 'Retención liberada al prestador.' }],
+      mensajes: [{ autor: 'prestador', texto: '¡Hola Camila! Llegamos a las 11:00 en punto.', fecha: momentoHace(21) }] },
+    { id: 'R-1002', clienteId: 'c1', clienteNombre: 'Camila Rojas', servicioId: 's1', prestadorId: 'p1', tecnico: 'Daniela Soto',
+      comuna: 'Machalí', direccion: 'Pasaje Los Aromos 45', fecha: diasDesdeHoy(-3), hora: '09:00', monto: 32000, metodo: 'Tarjeta de crédito',
+      estado: 'Garantía vigente', codigo: '7390', calificado: false, garantiaVence: diasDesdeHoy(11),
+      historial: [
+        { estado: 'Pagado', fecha: momentoHace(5) }, { estado: 'Aceptado', fecha: momentoHace(5, 15) },
+        { estado: 'En curso', fecha: momentoHace(3, 9) }, { estado: 'Confirmado', fecha: momentoHace(3, 13) },
+        { estado: 'Garantía vigente', fecha: momentoHace(3, 13) }],
+      mensajes: [
+        { autor: 'cliente', texto: '¿Necesitan que tenga algún producto en la casa?', fecha: momentoHace(5, 16) },
+        { autor: 'prestador', texto: 'No, llevamos todo. Daniela llegará a las 9:00.', fecha: momentoHace(5, 17) }] },
+    { id: 'R-1003', clienteId: 'c2', clienteNombre: 'Pedro Díaz', servicioId: 's2', prestadorId: 'p1', tecnico: null,
+      comuna: 'Rancagua', direccion: 'Calle Ficticia 890, depto 31', fecha: diasDesdeHoy(2), hora: '10:00', monto: 58000, metodo: 'Dinero en cuenta',
+      estado: 'Pagado', codigo: '2654', calificado: false,
+      historial: [{ estado: 'Pagado', fecha: momentoHace(0, 8) }],
+      mensajes: [{ autor: 'cliente', texto: 'Hola, el departamento tiene 3 dormitorios y 2 baños.', fecha: momentoHace(0, 8) }] },
+    { id: 'R-1004', clienteId: 'c3', clienteNombre: 'Andrea Vidal', servicioId: 's3', prestadorId: 'p1', tecnico: 'Jorge Muñoz',
+      comuna: 'Graneros', direccion: 'Villa Demo, casa 12', fecha: diasDesdeHoy(1), hora: '15:00', monto: 35000, metodo: 'Tarjeta de crédito',
+      estado: 'Aceptado', codigo: '9017', calificado: false,
+      historial: [{ estado: 'Pagado', fecha: momentoHace(1) }, { estado: 'Aceptado', fecha: momentoHace(1, 11) }],
+      mensajes: [
+        { autor: 'cliente', texto: 'Mejor escríbeme al [dato de contacto oculto]', fecha: momentoHace(1, 12), marcado: true },
+        { autor: 'sistema', texto: 'Por tu seguridad, no se comparten datos de contacto antes del primer servicio. Los pagos fuera de Walvo no tienen garantía.', fecha: momentoHace(1, 12) }] },
+    { id: 'R-1005', clienteId: 'c4', clienteNombre: 'Marcela Pinto', servicioId: 's11', prestadorId: 'p6', tecnico: 'Francisca Leiva',
+      comuna: 'Ñuñoa', direccion: 'Av. Demo 1500', fecha: diasDesdeHoy(-4), hora: '18:00', monto: 30000, metodo: 'Tarjeta de crédito',
+      estado: 'En disputa', codigo: '5530', calificado: false, garantiaVence: diasDesdeHoy(10),
+      reclamo: { texto: 'El masaje duró 35 minutos en vez de 60.', fecha: momentoHace(3) },
+      historial: [
+        { estado: 'Pagado', fecha: momentoHace(6) }, { estado: 'Aceptado', fecha: momentoHace(6, 12) },
+        { estado: 'En curso', fecha: momentoHace(4, 18) }, { estado: 'Confirmado', fecha: momentoHace(4, 19) },
+        { estado: 'Garantía vigente', fecha: momentoHace(4, 19) }, { estado: 'En disputa', fecha: momentoHace(3), nota: 'Reclamo de garantía del cliente.' }],
+      mensajes: [] },
+  ];
+}
+
+function postulacionesSeed() {
+  return [
+    { id: 'PO-1', tipo: 'empresa', nombre: 'Lavados Express SpA', rut: '77.246.810-2', categorias: ['auto'], comunas: ['Rancagua', 'Machalí'],
+      descripcion: 'Lavado de autos a domicilio, 4 técnicos.', documentos: ['Cédula del representante', 'Selfie', 'Antecedentes', 'RUT de la empresa', 'Inicio de actividades'],
+      fecha: momentoHace(1), estado: 'Pendiente' },
+    { id: 'PO-2', tipo: 'independiente', nombre: 'Rocío Castillo', rut: '19.135.792-4', categorias: ['belleza'], comunas: ['Providencia', 'Las Condes'],
+      descripcion: 'Maquillaje y peinado para eventos.', documentos: ['Cédula (ambos lados)', 'Selfie', 'Antecedentes'],
+      fecha: momentoHace(2), estado: 'Pendiente' },
+  ];
+}

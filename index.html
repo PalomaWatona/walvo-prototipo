@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es-CL">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Walvo · Prototipo</title>
+  <meta name="description" content="Prototipo web de Walvo: servicios con precio fijo, prestadores verificados y pago protegido.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231F4FD8'/%3E%3Cpath d='M7 10l4 12 5-9 5 9 4-12' stroke='%23FFC72C' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="demo-bar">
+    <span><strong>Prototipo de demostración</strong> · datos ficticios · no se realizan pagos reales</span>
+    <button class="link-btn" data-action="reiniciar">Reiniciar datos</button>
+  </div>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="logo" href="#/" aria-label="Walvo, inicio">
+        <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--primary)"/><path d="M7 10l4 12 5-9 5 9 4-12" stroke="var(--accent)" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>Walvo</span>
+      </a>
+      <nav id="nav" class="nav" aria-label="Principal"></nav>
+      <div class="topbar-tools">
+        <label class="role-switch">
+          <span>Ver como</span>
+          <select id="rol">
+            <option value="cliente">Cliente</option>
+            <option value="prestador">Empresa prestadora</option>
+            <option value="admin">Administrador</option>
+          </select>
+        </label>
+        <button class="icon-btn" data-action="tema" aria-label="Cambiar modo claro u oscuro" title="Modo claro / oscuro">◐</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="app" class="wrap" tabindex="-1"></main>
+
+  <footer class="footer">
+    <div class="wrap">
+      <span>Walvo · prototipo v2.0 · Walvo actúa como plataforma de intermediación; el servicio lo presta el profesional o la empresa indicada.</span>
+    </div>
+  </footer>
+
+  <dialog id="modal"></dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
