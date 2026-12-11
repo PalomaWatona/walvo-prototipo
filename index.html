@@ -6,17 +6,21 @@
   <title>Walvo · Prototipo</title>
   <meta name="description" content="Prototipo web de Walvo: servicios con precio fijo, prestadores verificados y pago protegido.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231F4FD8'/%3E%3Cpath d='M7 10l4 12 5-9 5 9 4-12' stroke='%23FFC72C' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wdth,wght@12..96,75..100,400..800&display=swap">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
   <div class="demo-bar">
-    <span><strong>Prototipo de demostración</strong> · datos ficticios · no se realizan pagos reales</span>
+    <span class="dot" aria-hidden="true"></span>
+    <span>Prototipo de demostración con datos ficticios. No se hacen pagos reales.</span>
     <button class="link-btn" data-action="reiniciar">Reiniciar datos</button>
   </div>
   <header class="topbar">
     <div class="wrap topbar-inner">
       <a class="logo" href="#/" aria-label="Walvo, inicio">
-        <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--primary)"/><path d="M7 10l4 12 5-9 5 9 4-12" stroke="var(--accent)" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><rect width="32" height="32" rx="8" fill="var(--cobalto)"/><path d="M7 10l4 12 5-9 5 9 4-12" stroke="var(--amarillo)" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
         <span>Walvo</span>
       </a>
       <nav id="nav" class="nav" aria-label="Principal"></nav>
@@ -29,7 +33,7 @@
             <option value="admin">Administrador</option>
           </select>
         </label>
-        <button class="icon-btn" data-action="tema" aria-label="Cambiar modo claro u oscuro" title="Modo claro / oscuro">◐</button>
+        <button class="icon-btn" data-action="tema" aria-label="Cambiar modo claro u oscuro" title="Modo claro u oscuro"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg></button>
       </div>
     </div>
   </header>
@@ -38,7 +42,8 @@
 
   <footer class="footer">
     <div class="wrap">
-      <span>Walvo · prototipo v2.0 · Walvo actúa como plataforma de intermediación; el servicio lo presta el profesional o la empresa indicada.</span>
+      <span>Walvo, prototipo versión 2.0</span>
+      <span>Walvo es una plataforma de intermediación. Cada servicio lo presta el profesional o la empresa que aparece en su ficha.</span>
     </div>
   </footer>
 
