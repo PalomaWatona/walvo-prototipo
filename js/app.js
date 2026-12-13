@@ -38,6 +38,15 @@ const inicioDe = r => r.inicio ? new Date(r.inicio) : new Date(`${r.fecha}T${r.h
 const horasHasta = r => (inicioDe(r).getTime() - Date.now()) / 3600e3;
 const enNube = () => SESION.modo === 'supabase';
 
+// Datos de la cuenta bancaria de Walvo para recargar el saldo por transferencia.
+// Faltan los reales: reemplaza cada texto entre corchetes antes de recibir dinero de verdad.
+const CUENTA_WALVO = [
+  ['Banco', '[Banco]'], ['Tipo de cuenta', '[Tipo de cuenta]'], ['Número de cuenta', '[Número de cuenta]'],
+  ['Titular', '[Razón social de Walvo]'], ['RUT', '[RUT de Walvo]'], ['Correo para el comprobante', '[Correo de Walvo]'],
+];
+const ESTADO_RECARGA = { pendiente: ['warn', 'Por confirmar'], aprobada: ['ok', 'Aprobada'], rechazada: ['bad', 'Rechazada'], anulada: ['', 'Anulada'] };
+const TIPO_MOVIMIENTO = { recarga: 'Recarga', pago_servicio: 'Pago de un servicio', devolucion: 'Devolución', abono_garantia: 'Garantía Walvo' };
+
 /* ---------- íconos (trazos propios, 24 × 24) ---------- */
 const ICO = {
   aseo: '<path d="M9 8.5h6v2.5l2 3V21H7v-7l2-3z"/><path d="M9 8.5V5h5l3 2"/><path d="M19.5 4h.01M21 6.5h.01M19.5 9h.01"/>',
@@ -59,6 +68,7 @@ const ICO = {
   chat: '<path d="M4.5 5.5h15v10h-9l-4.5 3.5v-3.5h-1.5z"/>',
   back: '<path d="M14.5 6l-6 6 6 6"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  saldo: '<rect x="3.5" y="6.5" width="17" height="12.5" rx="2"/><path d="M3.5 10.5h17"/><path d="M15 15h2.5"/><path d="M6.5 6.5l8-3 1.5 3"/>',
 };
 const ico = (n, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[n]}</svg>`;
 const tinte = cat => `style="--tint:var(--t-${cat})"`;
@@ -119,9 +129,10 @@ const TABS_PRESTADOR = {
 const tabsPrestador = () => TABS_PRESTADOR[etapaPrestador()] || TABS_PRESTADOR.otro;
 function navDe(rol) {
   if (rol === 'prestador') return tabsPrestador().map(([t, n]) => ['#/panel/' + t, n]);
-  if (rol === 'admin') return [['#/admin/resumen', 'Resumen'], ['#/admin/verificaciones', 'Verificaciones'], ['#/admin/disputas', 'Disputas'], ['#/admin/chat', 'Chat marcado']];
+  if (rol === 'admin') return [['#/admin/resumen', 'Resumen'], ['#/admin/verificaciones', 'Verificaciones'], ['#/admin/disputas', 'Disputas'],
+    ['#/admin/recargas', 'Recargas'], ['#/admin/chat', 'Chat marcado']];
   const base = [['#/', 'Inicio'], ['#/servicios', 'Servicios']];
-  return enNube() && !SESION.usuario ? [...base, ['#/ofrecer', 'Para profesionales']] : [...base, ['#/mis-servicios', 'Mis servicios']];
+  return enNube() && !SESION.usuario ? [...base, ['#/ofrecer', 'Para profesionales']] : [...base, ['#/mis-servicios', 'Mis servicios'], ['#/saldo', 'Mi saldo']];
 }
 const inicioRol = rol => rol === 'admin' ? '#/admin/resumen' : rol === 'prestador' ? '#/panel/' + tabsPrestador()[0][0] : '#/';
 
@@ -141,7 +152,7 @@ function pintarNav(ruta) {
 function pintarCuenta() {
   const nube = enNube();
   $('#modo-datos').textContent = nube
-    ? 'Prototipo conectado a Supabase. Los pagos son simulados.'
+    ? 'Prototipo conectado a Supabase. Los pagos con tarjeta son simulados y Webpay usa el ambiente de prueba de Transbank mientras no tenga llaves reales.'
     : 'Prototipo de demostración con datos ficticios guardados en este navegador. No se hacen pagos reales.';
   $('[data-action="reiniciar"]').hidden = nube;
   $('#cuenta').innerHTML = !nube ? ''
@@ -376,11 +387,58 @@ function vistaMisServicios() {
     <h1>Mis servicios</h1>
     <p class="muted">Hola, ${esc(SESION.usuario.nombre.split(' ')[0])}. Aquí ves en qué va cada servicio y dónde está tu dinero.</p>
   </div>
+  <a class="card saldo-mini" href="#/saldo">${ico('saldo')}<span>Tu saldo en Walvo</span><strong class="num">${fmt(BILLETERA.saldo)}</strong><span class="muted small">Ver movimientos y recargar</span></a>
   <h2 class="group-title">Por realizar</h2>
   ${activas.length ? `<div class="grid cols-3">${activas.map(r => tarjetaReserva(r, 'cliente')).join('')}</div>`
     : vacio('inbox', 'No tienes servicios pendientes.', '<a class="btn primary" href="#/servicios">Buscar un servicio</a>')}
   <h2 class="group-title">Anteriores</h2>
   ${resto.length ? `<div class="grid cols-3">${resto.map(r => tarjetaReserva(r, 'cliente')).join('')}</div>` : '<p class="muted">Aquí aparecerán tus servicios terminados.</p>'}`;
+}
+
+/* ---------- saldo en Walvo (cliente) ---------- */
+const AVISO_RECARGA = {
+  aprobada: ['ok', 'Listo, la recarga con Webpay quedó aprobada y ya está en tu saldo.'],
+  rechazada: ['bad', 'Webpay rechazó el pago o no lo pudimos confirmar. No se abonó nada a tu saldo.'],
+  anulada: ['warn', 'La recarga con Webpay se anuló: la cancelaste o se acabó el tiempo para pagar. No se abonó nada.'],
+  error: ['bad', 'No pudimos saber cómo terminó la recarga con Webpay. Revisa tus recargas abajo; si ves un cobro sin abono, escríbenos.'],
+  pendiente: ['info', 'Tu recarga con Webpay todavía no se confirma. Revisa en un momento.'],
+};
+function vistaSaldo(q) {
+  if (!SESION.usuario) return pedirSesion('Entra para ver tu saldo en Walvo y recargarlo.');
+  const aviso = AVISO_RECARGA[q.recarga];
+  const pedidoDe = id => S.reservas.find(r => r.id === id);
+  const minMax = `min="${REGLAS.RECARGA_MIN}" max="${REGLAS.RECARGA_MAX}" step="1"`;
+  return `
+  <div class="page-head"><h1>Mi saldo en Walvo</h1>
+    <p class="muted">Paga tus servicios con tu saldo. Si el prestador no soluciona un reclamo de garantía, la retención también se abona aquí.</p></div>
+  ${aviso ? `<div class="note ${aviso[0]}" style="margin-bottom:16px">${aviso[1]}</div>` : ''}
+  <div class="kpis"><div class="kpi hi"><div class="v">${fmt(BILLETERA.saldo)}</div><div class="l">Saldo disponible</div></div></div>
+  <div class="grid cols-2">
+    <div class="card"><h2>Recargar con Webpay</h2>
+      <p class="muted small">Pagas con tarjeta de débito, crédito o prepago en Webpay de Transbank y el saldo se abona apenas Transbank aprueba el pago.${enNube() ? '' : ' En este modo de demostración el pago se simula y se abona al instante.'}</p>
+      <form data-form="recarga-webpay"><label class="field"><span>Monto</span><input name="monto" type="number" inputmode="numeric" ${minMax} required placeholder="Ej: 20000"></label>
+      <button class="btn primary">Ir a Webpay</button></form></div>
+    <div class="card"><h2>Recargar por transferencia</h2>
+      <p class="muted small">Transfiere a esta cuenta y avísanos. Abonamos el saldo cuando veamos el dinero en la cuenta de Walvo.</p>
+      <dl class="kv" style="margin-bottom:14px">${CUENTA_WALVO.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+      <form data-form="recarga-transferencia">
+        <label class="field"><span>Monto que transferiste</span><input name="monto" type="number" inputmode="numeric" ${minMax} required></label>
+        <label class="field"><span>Titular de la cuenta desde la que transferiste</span><input name="referencia" required maxlength="200" value="${esc(SESION.usuario.nombre)}"></label>
+        <button class="btn">Ya transferí, avisar a Walvo</button></form></div>
+  </div>
+  <h2 class="group-title">Movimientos</h2>
+  ${BILLETERA.movimientos.length ? `<div class="card table-wrap"><table class="data"><thead><tr><th>Fecha</th><th>Movimiento</th><th>Detalle</th><th class="r">Monto</th><th class="r">Saldo</th></tr></thead><tbody>
+    ${BILLETERA.movimientos.map(m => { const r = m.solicitudId && pedidoDe(m.solicitudId);
+      return `<tr><td>${fMomento(m.fecha)}</td><td>${TIPO_MOVIMIENTO[m.tipo] || esc(m.tipo)}</td><td>${r ? `<a href="#/reserva/${r.id}">Pedido ${esc(r.numero)}</a>` : esc(m.nota || '')}</td>
+        <td class="r num">${m.monto > 0 ? '+' : '−'}${fmt(Math.abs(m.monto))}</td><td class="r num">${fmt(m.saldoDespues)}</td></tr>`; }).join('')}
+    </tbody></table></div>` : '<p class="muted">Todavía no tienes movimientos.</p>'}
+  <h2 class="group-title">Recargas</h2>
+  ${BILLETERA.recargas.length ? `<div class="card table-wrap"><table class="data"><thead><tr><th>Fecha</th><th>Medio</th><th>Estado</th><th class="r">Monto</th></tr></thead><tbody>
+    ${BILLETERA.recargas.map(x => { const [cls, txt] = ESTADO_RECARGA[x.estado] || ['', x.estado];
+      return `<tr><td>${fMomento(x.fecha)}</td><td>${x.medio === 'webpay' ? 'Webpay' : 'Transferencia'}${x.detalle ? `<br><span class="muted small">${esc(x.detalle)}</span>` : ''}</td>
+        <td><span class="badge ${cls}">${txt}</span></td><td class="r num">${fmt(x.monto)}</td></tr>`; }).join('')}
+    </tbody></table></div>` : '<p class="muted">Todavía no has recargado.</p>'}
+  <p class="muted small" style="margin-top:16px">El saldo no genera intereses y no se transfiere a otras personas. Solo se usa para pagar servicios en Walvo (términos, sección 16).</p>`;
 }
 
 /* ---------- detalle de una reserva (los tres roles) ---------- */
@@ -393,14 +451,14 @@ function estadoDinero(r) {
       return ['ok', `Se pagaron ${fmt(d.neto)} al prestador. ${fmt(d.retencion)} quedan retenidos como garantía hasta el ${fFecha(r.garantiaVence)}.`];
     case 'Cerrado':
       return r.reembolso
-        ? ['ok', `Caso cerrado. Se devolvieron ${fmt(r.reembolso)} al cliente desde la retención de garantía.`]
+        ? ['ok', `Caso cerrado. El prestador no solucionó el problema y se abonaron ${fmt(r.reembolso)} de la garantía al saldo en Walvo del cliente.`]
         : ['ok', `Caso cerrado. El prestador recibió ${fmt(d.monto - d.comision)} en total, incluida la retención.`];
     case 'En disputa':
       return ['warn', `${fmt(r.historial.some(h => h.estado === 'Confirmado') ? d.retencion : r.monto)} retenidos mientras Walvo revisa el reclamo.`];
     default:
       return r.cargoCancelacion
-        ? ['warn', `Cancelado con menos de 24 horas de anticipación: se devolvieron ${fmt(r.monto - r.cargoCancelacion)} al cliente y se cobraron ${fmt(r.cargoCancelacion)} por cancelación tardía, que van al prestador descontada la comisión.`]
-        : ['bad', `Se devolvieron ${fmt(r.monto)} al medio de pago del cliente.`];
+        ? ['warn', `Cancelado con menos de 24 horas de anticipación: se devolvieron ${fmt(r.monto - r.cargoCancelacion)} ${r.pagoConSaldo ? 'al saldo en Walvo del cliente' : 'al cliente'} y se cobraron ${fmt(r.cargoCancelacion)} por cancelación tardía, que van al prestador descontada la comisión.`]
+        : ['bad', `Se devolvieron ${fmt(r.monto)} ${r.pagoConSaldo ? 'al saldo en Walvo del cliente' : 'al medio de pago del cliente'}.`];
   }
 }
 
@@ -456,7 +514,7 @@ function accionesCliente(r) {
   }
   if (r.estado === 'Garantía vigente') {
     const motivos = REGLAS.motivosDe(servicio(r.servicioId).cat);
-    html += `<div class="card"><h3>¿Algo quedó mal?</h3><p class="muted small">Tu garantía vence el ${fFecha(r.garantiaVence)}. Primero le pedimos al mismo prestador que lo corrija sin cobrar mano de obra.</p>
+    html += `<div class="card"><h3>¿Algo quedó mal?</h3><p class="muted small">Tu garantía vence el ${fFecha(r.garantiaVence)}. Primero le pedimos al mismo prestador que lo corrija sin cobrar mano de obra. Si no lo soluciona, te abonamos la retención (${fmt(desgloseDe(r).retencion)}) a tu saldo en Walvo.</p>
       <form data-form="reclamar" data-id="${r.id}"><fieldset class="field motivos"><legend>Motivo del reclamo</legend>
         ${motivos.map(m => `<label class="check"><input type="radio" name="motivo" value="${m.codigo}" required> ${esc(m.texto)}</label>`).join('')}</fieldset>
       <label class="field"><span>Qué pasó</span><textarea name="texto" required maxlength="2000" placeholder="Cuéntanos con detalle qué quedó mal"></textarea></label>
@@ -508,8 +566,8 @@ function accionesAdmin(r) {
   return `<div class="card"><h2>Resolver reclamo</h2><div class="note warn" style="margin-bottom:14px">${textoReclamo(r)}</div>
     <div class="btn-row" style="flex-direction:column;align-items:stretch">
       <button class="btn" data-action="resolver" data-res="repetir" data-id="${r.id}">Repetir el servicio con el mismo prestador</button>
-      <button class="btn" data-action="resolver" data-res="parcial" data-id="${r.id}">Devolver la retención al cliente (${fmt(desgloseDe(r).retencion)})</button>
-      <button class="btn danger" data-action="resolver" data-res="total" data-id="${r.id}">Devolver todo al cliente</button>
+      <button class="btn" data-action="resolver" data-res="parcial" data-id="${r.id}">El prestador no lo solucionó: abonar la retención al saldo del cliente (${fmt(desgloseDe(r).retencion)})</button>
+      <button class="btn danger" data-action="resolver" data-res="total" data-id="${r.id}">Devolver todo al cliente${r.pagoConSaldo ? ', a su saldo en Walvo' : ''} (${fmt(r.monto)})</button>
     </div></div>`;
 }
 
@@ -802,7 +860,8 @@ function panelServicios(p) {
 /* ---------- administración ---------- */
 function vistaAdmin(tab) {
   const R = S.reservas;
-  const titulos = { resumen: 'Resumen', verificaciones: 'Verificación de prestadores', disputas: 'Reclamos y disputas', chat: 'Mensajes con datos de contacto' };
+  const titulos = { resumen: 'Resumen', verificaciones: 'Verificación de prestadores', disputas: 'Reclamos y disputas',
+    recargas: 'Transferencias por confirmar', chat: 'Mensajes con datos de contacto' };
   let cuerpo = '';
   if (tab === 'resumen') {
     const validas = R.filter(r => !['Rechazado', 'Vencido', 'Cancelado', 'Reembolsado'].includes(r.estado));
@@ -846,6 +905,14 @@ function vistaAdmin(tab) {
       <p class="small" style="margin:8px 0 0">${textoReclamo(r)}${r.resolucion ? `<br><strong>Resolución:</strong> ${esc(r.resolucion)}` : ''}</p></div>
       <a class="btn ${r.estado === 'En disputa' ? 'primary' : ''} sm" href="#/reserva/${r.id}">${r.estado === 'En disputa' ? 'Revisar' : 'Abrir'}</a></div>`).join('')
       : vacio('check', 'No hay reclamos abiertos.');
+  } else if (tab === 'recargas') {
+    cuerpo = `<p class="muted">Confirma una transferencia solo cuando veas el dinero en la cuenta de Walvo, con el monto y el titular que avisó el cliente. Al confirmarla, el monto entra a su saldo.</p>
+      ${RECARGAS_POR_REVISAR.length ? RECARGAS_POR_REVISAR.map(x => `<div class="card req"><div>
+        <div class="req-title">${fmt(x.monto)} <span class="badge warn">Por confirmar</span></div>
+        <div class="meta"><span>${ico('user')} ${esc(x.usuarioNombre)}</span><span>Titular que transfiere: ${esc(x.referencia)}</span><span>${ico('cal')} ${fMomento(x.fecha)}</span></div></div>
+        <div class="btn-row"><button class="btn primary sm" data-action="revisar-recarga" data-ok="1" data-recarga="${esc(x.id)}">Llegó: abonar</button>
+        <button class="btn danger sm" data-action="revisar-recarga" data-ok="0" data-recarga="${esc(x.id)}">No llegó</button></div></div>`).join('')
+        : vacio('check', 'No hay transferencias por confirmar.')}`;
   } else {
     const filas = R.flatMap(r => r.mensajes.filter(m => m.marcado).map(m => ({ r, m })));
     cuerpo = filas.length ? `<div class="card table-wrap"><table class="data"><thead><tr><th>Pedido</th><th>Autor</th><th>Mensaje, con el dato oculto</th><th>Fecha</th></tr></thead><tbody>
@@ -905,7 +972,7 @@ function render() {
 
   // Cada rol ve sus pantallas; las fichas públicas y el detalle de un pedido son compartidos (el detalle revisa quién lo pide).
   // Un profesional sin aprobar solo ve su postulación.
-  const deCliente = [undefined, 'servicios', 'mis-servicios', 'ofrecer'];
+  const deCliente = [undefined, 'servicios', 'mis-servicios', 'saldo', 'ofrecer'];
   // En el acceso de prestadores no se contrata: el catálogo y la postulación están en el link principal.
   if (enNube() && PORTAL === 'prestador' && (deCliente.includes(zona) || zona === 'servicio')) { location.replace(inicioRol(S.rol)); return; }
   const permitida = zona === 'panel' ? S.rol === 'prestador' && tabsPrestador().some(([t]) => t === partes[1])
@@ -921,10 +988,11 @@ function render() {
     case 'servicio': html = vistaServicio(partes[1]); break;
     case 'prestador': html = vistaPrestador(partes[1]); break;
     case 'mis-servicios': html = vistaMisServicios(); break;
+    case 'saldo': html = vistaSaldo(q); break;
     case 'reserva': html = vistaReserva(partes[1]); break;
     case 'ofrecer': html = vistaOfrecer(q); break;
     case 'panel': html = vistaPanel(partes[1]); break;
-    case 'admin': html = vistaAdmin(['resumen', 'verificaciones', 'disputas', 'chat'].includes(partes[1]) ? partes[1] : 'resumen'); break;
+    case 'admin': html = vistaAdmin(['resumen', 'verificaciones', 'disputas', 'recargas', 'chat'].includes(partes[1]) ? partes[1] : 'resumen'); break;
     default: html = vacio('pin', 'Esta página no existe.', `<a class="btn" href="${inicioRol(S.rol)}">Ir al inicio</a>`);
   }
   pintarNav('/' + partes.join('/'));
@@ -940,15 +1008,19 @@ function render() {
 /* ---------- pago (modal) ---------- */
 function abrirPago(datos) {
   const s = servicio(datos.servicioId), p = prestador(s.prestadorId);
+  const alcanza = REGLAS.saldoAlcanza(BILLETERA.saldo, s.precio);
   const m = $('#modal');
   m.innerHTML = `<form class="modal-body" data-form="pagar" method="dialog">
     <div class="modal-head"><h2 style="margin:0">Pagar servicio</h2><button type="button" class="icon-btn" data-action="cerrar-modal" aria-label="Cerrar">${ico('x')}</button></div>
     <dl class="kv" style="margin-bottom:18px"><dt>Servicio</dt><dd>${esc(s.nombre)}</dd><dt>Prestador</dt><dd>${esc(p.nombre)}</dd>
       <dt>Cuándo</dt><dd>${fFecha(datos.fecha)} a las ${datos.hora}</dd><dt>Dónde</dt><dd>${esc(datos.direccion)}, ${esc(datos.comuna)}</dd></dl>
-    <fieldset style="border:0;padding:0;margin:0"><legend class="field-label">Medio de pago (simulado)</legend>
-      ${['Tarjeta de crédito', 'Tarjeta de débito', 'Dinero en cuenta'].map((x, i) => `<label class="pay-opt"><input type="radio" name="metodo" value="${x}"${i === 0 ? ' checked' : ''}> ${x}</label>`).join('')}
+    <fieldset style="border:0;padding:0;margin:0"><legend class="field-label">Medio de pago</legend>
+      <label class="pay-opt${alcanza ? '' : ' off'}"><input type="radio" name="metodo" value="${REGLAS.PAGO_CON_SALDO}"${alcanza ? ' checked' : ' disabled'}>
+        <span>Saldo en Walvo <span class="muted small">Tienes ${fmt(BILLETERA.saldo)}</span></span></label>
+      ${alcanza ? '' : `<p class="small" style="margin:-2px 0 10px">Tu saldo no alcanza. <a href="#/saldo" data-action="ir-saldo">Recarga tu saldo</a> por transferencia o con Webpay.</p>`}
+      ${['Tarjeta de crédito', 'Tarjeta de débito'].map((x, i) => `<label class="pay-opt"><input type="radio" name="metodo" value="${x}"${!alcanza && i === 0 ? ' checked' : ''}> ${x} <span class="muted small">(simulada)</span></label>`).join('')}
     </fieldset>
-    <div class="note" style="margin:14px 0 18px;display:flex;gap:10px">${ico('lock')}<span>En la versión real los datos de tu tarjeta los maneja la pasarela de pago y Walvo nunca los ve. Tu dinero queda en custodia hasta que entregues tu código.</span></div>
+    <div class="note" style="margin:14px 0 18px;display:flex;gap:10px">${ico('lock')}<span>Con saldo, el monto se descuenta de tu saldo en Walvo. Si el servicio se cancela o no se acepta, vuelve a tu saldo. En cualquier caso tu dinero queda en custodia hasta que entregues tu código.</span></div>
     <button class="btn primary block">Pagar ${fmt(s.precio)}</button>
   </form>`;
   abrirPago.datos = datos;
@@ -1000,7 +1072,7 @@ function textoError(e) {
     [/SIN_ACCESO_PRESTADOR/, 'Esta cuenta no tiene acceso de prestador. Solo entran prestadores aprobados por Walvo.'],
     [/should be different/i, 'La clave nueva debe ser distinta de la anterior.'],
     [/Auth session missing/i, 'El enlace venció o ya se usó. Pide uno nuevo con "Olvidé mi clave".'],
-    [/Edge Function|FunctionsFetchError|FunctionsRelayError/i, 'No pudimos conectar con el servicio de aprobaciones. Revisa que las funciones estén publicadas en Supabase.'],
+    [/Edge Function|FunctionsFetchError|FunctionsRelayError/i, 'No pudimos conectar con el servicio. Revisa que las funciones de Supabase estén publicadas.'],
   ];
   return (traducciones.find(([re]) => re.test(m)) || [null, m])[1];
 }
@@ -1112,6 +1184,21 @@ const ACCIONES = {
     mostrarAprobacion(await Datos.nuevoEnlace(p.id), p.nombre);
     return NADA;
   },
+  'ir-saldo'() { if ($('#modal').open) $('#modal').close(); ir('#/saldo'); return NADA; },
+  async 'revisar-recarga'(el) {
+    const x = RECARGAS_POR_REVISAR.find(y => y.id === el.dataset.recarga);
+    if (!x) return;
+    const aprobar = el.dataset.ok === '1';
+    let nota = null;
+    if (aprobar) {
+      if (!confirm(`¿Viste ${fmt(x.monto)} de ${x.referencia} en la cuenta de Walvo? Se abonan al saldo de ${x.usuarioNombre}.`)) return NADA;
+    } else {
+      nota = prompt('La transferencia no llegó. Motivo para el cliente (opcional):', 'No vimos la transferencia en la cuenta de Walvo.');
+      if (nota === null) return NADA;
+    }
+    await Datos.revisarRecarga(x.id, aprobar, nota);
+    toast(aprobar ? `Se abonaron ${fmt(x.monto)} al saldo de ${x.usuarioNombre}` : 'Transferencia rechazada');
+  },
   async 'copiar-enlace'() {
     const campo = $('#modal input[readonly]');
     try { await navigator.clipboard.writeText(campo.value); toast('Enlace copiado'); } catch (e) { campo.select(); }
@@ -1155,6 +1242,23 @@ const FORMULARIOS = {
     toast(`Servicio confirmado. Se pagan ${fmt(desgloseDe(r).neto)} a tu cuenta.`);
   },
   async calificar(f, d, r) { await Datos.calificar(r, Number(d.puntaje), d.comentario); toast('Reseña publicada'); },
+  async 'recarga-transferencia'(f, d) {
+    await Datos.avisarTransferencia(Number(d.monto), (d.referencia || '').trim());
+    toast('Aviso enviado. Abonaremos tu saldo cuando veamos la transferencia.');
+  },
+  async 'recarga-webpay'(f, d) {
+    const r = await Datos.recargarWebpay(Number(d.monto));
+    if (r.simulado) { toast(`Recarga simulada: se abonaron ${fmt(Number(d.monto))} a tu saldo`); return; }
+    // Webpay pide que el navegador le envíe el token con un formulario POST. Solo a una dirección de Transbank.
+    const destino = new URL(r.url);
+    if (destino.protocol !== 'https:' || !/(^|\.)transbank\.cl$/.test(destino.hostname)) throw new Error('La dirección de pago no es de Transbank');
+    const ida = document.createElement('form');
+    ida.method = 'POST'; ida.action = r.url;
+    const campo = document.createElement('input');
+    campo.type = 'hidden'; campo.name = 'token_ws'; campo.value = r.token;
+    ida.append(campo); document.body.append(ida); ida.submit();
+    return NADA;
+  },
   async reclamar(f, d, r) { await Datos.reclamar(r, d.motivo, d.texto); toast('Reclamo enviado. La garantía queda retenida mientras lo revisamos.'); },
   async postular(f, d) {
     vistaOfrecer.resultado = await Datos.enviarPostulacion(f, {

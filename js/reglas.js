@@ -5,7 +5,12 @@
 const REGLAS = (() => {
   const COMISION = 0.12;      // comisión de Walvo por servicio (por defecto; cada prestador puede tener la suya)
   const RETENCION = 0.15;     // retención de garantía
-  const DIAS_GARANTIA = 14;
+  const DIAS_GARANTIA = 7;    // debe calzar con confirmar_codigo() en la migración del saldo y con los términos (11.1)
+  // Saldo en Walvo: recargas permitidas (lo mismo que la tabla recargas de 20261213200000_garantia_7_dias_y_saldo.sql).
+  const RECARGA_MIN = 1000;
+  const RECARGA_MAX = 1000000;
+  const RECARGAS_PENDIENTES_MAX = 3;  // transferencias por confirmar a la vez
+  const PAGO_CON_SALDO = 'Dinero en cuenta';  // texto del medio de pago que descuenta el saldo
   const HORAS_PARA_ACEPTAR = 24;
   const OCULTO = '[dato de contacto oculto]';
 
@@ -153,6 +158,19 @@ const REGLAS = (() => {
     ],
   };
 
+  /* ---------- saldo en Walvo ---------- */
+  // Texto del error de la base cuando el saldo no alcanza (mismo mensaje que _mover_saldo()).
+  const clp = n => '$' + Math.round(n).toLocaleString('es-CL');
+  function saldoAlcanza(saldo, monto) { return Number(saldo) >= Number(monto); }
+  function errorSaldo(saldo, monto) {
+    return `Tu saldo en Walvo (${clp(saldo)}) no alcanza para pagar ${clp(monto)}. Recarga tu saldo o elige otro medio de pago.`;
+  }
+  function recargaValida(monto) {
+    return Number.isInteger(monto) && monto >= RECARGA_MIN && monto <= RECARGA_MAX;
+  }
+  // Cuánto vuelve al saldo del cliente al cancelar algo pagado con saldo: el pago menos el cargo por cancelar tarde.
+  const devolucionAlCancelar = (monto, cargo) => Math.max(0, monto - cargo);
+
   const motivosDe = categoria => MOTIVOS_GARANTIA[categoria] || [];
   const textoMotivo = codigo => Object.values(MOTIVOS_GARANTIA).flat().find(m => m.codigo === codigo)?.texto || null;
 
@@ -160,7 +178,9 @@ const REGLAS = (() => {
     PASO_MIN, DURACION_POR_DEFECTO, ANTICIPACION_HORAS, CARGO_CANCELACION_TARDIA,
     desglose, contieneContacto, ocultarContacto, promedio,
     minutos, hhmm, unirRangos, restarRango, horasDeInicio, cargoCancelacion,
-    MOTIVOS_GARANTIA, motivosDe, textoMotivo };
+    MOTIVOS_GARANTIA, motivosDe, textoMotivo,
+    RECARGA_MIN, RECARGA_MAX, RECARGAS_PENDIENTES_MAX, PAGO_CON_SALDO,
+    saldoAlcanza, errorSaldo, recargaValida, devolucionAlCancelar };
 })();
 
 if (typeof module !== 'undefined') module.exports = REGLAS;
