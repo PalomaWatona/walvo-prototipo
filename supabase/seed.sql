@@ -245,6 +245,20 @@ insert into solicitudes (id, cliente_id, servicio_id, tecnico_id, comuna_id, dir
    extensions.crypt('9017', extensions.gen_salt('bf')), ((current_date - 1 + time '10:00') at time zone 'America/Santiago') + interval '24 hours', ((current_date - 1 + time '10:00') at time zone 'America/Santiago')),
   ('206fa9be-96c5-415d-82ae-ff7e798c458d', 'a4564d89-c59d-469b-8296-35e2f299d393', '5e07317b-28df-4a5b-83c9-def75bd488ad', '20c87563-ad71-475f-8f59-94f4fdcb67b0', 13120, 'Av. Demo 1500', ((current_date + -4 + time '18:00') at time zone 'America/Santiago'), 'en_disputa',
    extensions.crypt('5530', extensions.gen_salt('bf')), ((current_date - 6 + time '10:00') at time zone 'America/Santiago') + interval '24 hours', ((current_date - 6 + time '10:00') at time zone 'America/Santiago')),
+  ('d96425ab-483d-44d6-8380-996f0fce35c2', '370476a6-1964-4ac1-8c24-93443e063003', 'b72e7c22-968e-470c-89fb-141f551efa72', '8967f063-69b7-487d-8917-82762293100f', 6101, 'Dirección de ejemplo 1', ((current_date + 3 + time '10:00') at time zone 'America/Santiago'), 'aceptado',
+   extensions.crypt('3100', extensions.gen_salt('bf')), ((current_date - 1 + time '09:00') at time zone 'America/Santiago') + interval '24 hours', ((current_date - 1 + time '09:00') at time zone 'America/Santiago')),
+  ('29f3daed-e5ea-45ea-8e86-3f3463d7f775', '03150e25-8e40-4f7f-8a70-c4dcad1cb173', 'b72e7c22-968e-470c-89fb-141f551efa72', '8967f063-69b7-487d-8917-82762293100f', 6108, 'Dirección de ejemplo 2', ((current_date + 3 + time '11:30') at time zone 'America/Santiago'), 'aceptado',
+   extensions.crypt('3237', extensions.gen_salt('bf')), ((current_date - 1 + time '10:00') at time zone 'America/Santiago') + interval '24 hours', ((current_date - 1 + time '10:00') at time zone 'America/Santiago')),
+  ('1ced58f5-9332-4898-84a8-26984b0b9ec0', 'a4564d89-c59d-469b-8296-35e2f299d393', '8e2094c7-234e-4446-8468-a58bd9ac2cf8', '8967f063-69b7-487d-8917-82762293100f', 6101, 'Dirección de ejemplo 3', ((current_date + 3 + time '15:00') at time zone 'America/Santiago'), 'aceptado',
+   extensions.crypt('3374', extensions.gen_salt('bf')), ((current_date - 1 + time '11:00') at time zone 'America/Santiago') + interval '24 hours', ((current_date - 1 + time '11:00') at time zone 'America/Santiago')),
+  ('5d3ec3c1-2507-49c9-86ba-f01dd45e1e03', 'a4564d89-c59d-469b-8296-35e2f299d393', '5e07317b-28df-4a5b-83c9-def75bd488ad', '20c87563-ad71-475f-8f59-94f4fdcb67b0', 13120, 'Dirección de ejemplo 4', ((current_date + 1 + time '11:00') at time zone 'America/Santiago'), 'aceptado',
+   extensions.crypt('3511', extensions.gen_salt('bf')), ((current_date - 1 + time '12:00') at time zone 'America/Santiago') + interval '24 hours', ((current_date - 1 + time '12:00') at time zone 'America/Santiago')),
+  ('36c0dee2-19ef-4a08-8d21-db9d01725d9e', '370476a6-1964-4ac1-8c24-93443e063003', 'a12e7f7e-e462-4a37-816f-52d94dba6b39', '9302b531-d9fe-48f0-806c-5277f16cce1f', 6101, 'Dirección de ejemplo 5', ((current_date + 2 + time '09:00') at time zone 'America/Santiago'), 'aceptado',
+   extensions.crypt('3648', extensions.gen_salt('bf')), ((current_date - 1 + time '13:00') at time zone 'America/Santiago') + interval '24 hours', ((current_date - 1 + time '13:00') at time zone 'America/Santiago')),
+  ('5bd80626-2bb8-493a-895c-9a82869d9690', '03150e25-8e40-4f7f-8a70-c4dcad1cb173', 'a12e7f7e-e462-4a37-816f-52d94dba6b39', 'b5583cb5-3262-4f8c-89f9-5b1db77db49c', 6106, 'Dirección de ejemplo 6', ((current_date + 2 + time '11:00') at time zone 'America/Santiago'), 'aceptado',
+   extensions.crypt('3785', extensions.gen_salt('bf')), ((current_date - 1 + time '14:00') at time zone 'America/Santiago') + interval '24 hours', ((current_date - 1 + time '14:00') at time zone 'America/Santiago')),
+  ('075eec08-272a-4a1f-8ad9-98dd89e5e2ac', '370476a6-1964-4ac1-8c24-93443e063003', 'cd788282-cc36-44d9-8cd3-2e8471b22912', 'a3916105-b863-4442-8bc4-52d2bf18729c', 13120, 'Dirección de ejemplo 7', ((current_date + 4 + time '17:00') at time zone 'America/Santiago'), 'aceptado',
+   extensions.crypt('3922', extensions.gen_salt('bf')), ((current_date - 1 + time '15:00') at time zone 'America/Santiago') + interval '24 hours', ((current_date - 1 + time '15:00') at time zone 'America/Santiago')),
   ('d95997b2-1681-4f0e-86f9-b20a0bfb1c65', '69d0e485-3c5a-440e-81f5-d2037694cb91', '3e073ce7-6874-47cf-8851-e2ac99989e83', 'c1785738-7310-4cf8-83a0-fa90c3783d80', 6101, 'Dirección de ejemplo', ((current_date + -13 + time '10:00') at time zone 'America/Santiago'), 'garantia_vigente',
    extensions.crypt('1000', extensions.gen_salt('bf')), ((current_date - 15 + time '09:00') at time zone 'America/Santiago') + interval '24 hours', ((current_date - 15 + time '09:00') at time zone 'America/Santiago')),
   ('2050204f-5ef6-4cfb-8a19-45941d26c320', '61b429ba-458f-4ab3-8a26-953998b4359b', '3e073ce7-6874-47cf-8851-e2ac99989e83', 'c1785738-7310-4cf8-83a0-fa90c3783d80', 6101, 'Dirección de ejemplo', ((current_date + -31 + time '10:00') at time zone 'America/Santiago'), 'cerrado',
@@ -272,6 +286,13 @@ insert into codigos_confirmacion (solicitud_id, codigo) values
   ('3810b713-b894-4838-87a8-616a790e3080', '2654'),
   ('b7b91e33-fa63-4181-8004-5d342c7ea29f', '9017'),
   ('206fa9be-96c5-415d-82ae-ff7e798c458d', '5530'),
+  ('d96425ab-483d-44d6-8380-996f0fce35c2', '3100'),
+  ('29f3daed-e5ea-45ea-8e86-3f3463d7f775', '3237'),
+  ('1ced58f5-9332-4898-84a8-26984b0b9ec0', '3374'),
+  ('5d3ec3c1-2507-49c9-86ba-f01dd45e1e03', '3511'),
+  ('36c0dee2-19ef-4a08-8d21-db9d01725d9e', '3648'),
+  ('5bd80626-2bb8-493a-895c-9a82869d9690', '3785'),
+  ('075eec08-272a-4a1f-8ad9-98dd89e5e2ac', '3922'),
   ('d95997b2-1681-4f0e-86f9-b20a0bfb1c65', '1000'),
   ('2050204f-5ef6-4cfb-8a19-45941d26c320', '8919'),
   ('c3782fde-a59c-45d0-8daa-60ffe7484e25', '7838'),
@@ -304,6 +325,20 @@ insert into solicitud_eventos (solicitud_id, de_estado, a_estado, actor_id, nota
   ('206fa9be-96c5-415d-82ae-ff7e798c458d', 'en_curso', 'confirmado', null, null, ((current_date - 4 + time '19:00') at time zone 'America/Santiago')),
   ('206fa9be-96c5-415d-82ae-ff7e798c458d', 'confirmado', 'garantia_vigente', null, null, ((current_date - 4 + time '19:00') at time zone 'America/Santiago')),
   ('206fa9be-96c5-415d-82ae-ff7e798c458d', 'garantia_vigente', 'en_disputa', null, 'Reclamo de garantía del cliente.', ((current_date - 3 + time '10:00') at time zone 'America/Santiago')),
+  ('d96425ab-483d-44d6-8380-996f0fce35c2', null, 'pagado', null, 'Pago guardado en custodia.', ((current_date - 1 + time '09:00') at time zone 'America/Santiago')),
+  ('d96425ab-483d-44d6-8380-996f0fce35c2', 'pagado', 'aceptado', null, 'Técnico asignado: Valentina Paredes.', ((current_date - 1 + time '10:00') at time zone 'America/Santiago')),
+  ('29f3daed-e5ea-45ea-8e86-3f3463d7f775', null, 'pagado', null, 'Pago guardado en custodia.', ((current_date - 1 + time '10:00') at time zone 'America/Santiago')),
+  ('29f3daed-e5ea-45ea-8e86-3f3463d7f775', 'pagado', 'aceptado', null, 'Técnico asignado: Valentina Paredes.', ((current_date - 1 + time '11:00') at time zone 'America/Santiago')),
+  ('1ced58f5-9332-4898-84a8-26984b0b9ec0', null, 'pagado', null, 'Pago guardado en custodia.', ((current_date - 1 + time '11:00') at time zone 'America/Santiago')),
+  ('1ced58f5-9332-4898-84a8-26984b0b9ec0', 'pagado', 'aceptado', null, 'Técnico asignado: Valentina Paredes.', ((current_date - 1 + time '12:00') at time zone 'America/Santiago')),
+  ('5d3ec3c1-2507-49c9-86ba-f01dd45e1e03', null, 'pagado', null, 'Pago guardado en custodia.', ((current_date - 1 + time '12:00') at time zone 'America/Santiago')),
+  ('5d3ec3c1-2507-49c9-86ba-f01dd45e1e03', 'pagado', 'aceptado', null, 'Técnico asignado: Francisca Leiva.', ((current_date - 1 + time '13:00') at time zone 'America/Santiago')),
+  ('36c0dee2-19ef-4a08-8d21-db9d01725d9e', null, 'pagado', null, 'Pago guardado en custodia.', ((current_date - 1 + time '13:00') at time zone 'America/Santiago')),
+  ('36c0dee2-19ef-4a08-8d21-db9d01725d9e', 'pagado', 'aceptado', null, 'Técnico asignado: Matías Rojas.', ((current_date - 1 + time '14:00') at time zone 'America/Santiago')),
+  ('5bd80626-2bb8-493a-895c-9a82869d9690', null, 'pagado', null, 'Pago guardado en custodia.', ((current_date - 1 + time '14:00') at time zone 'America/Santiago')),
+  ('5bd80626-2bb8-493a-895c-9a82869d9690', 'pagado', 'aceptado', null, 'Técnico asignado: Felipe Contreras.', ((current_date - 1 + time '15:00') at time zone 'America/Santiago')),
+  ('075eec08-272a-4a1f-8ad9-98dd89e5e2ac', null, 'pagado', null, 'Pago guardado en custodia.', ((current_date - 1 + time '15:00') at time zone 'America/Santiago')),
+  ('075eec08-272a-4a1f-8ad9-98dd89e5e2ac', 'pagado', 'aceptado', null, 'Técnico asignado: Tomás Araya.', ((current_date - 1 + time '16:00') at time zone 'America/Santiago')),
   ('d95997b2-1681-4f0e-86f9-b20a0bfb1c65', null, 'pagado', null, 'Pago guardado en custodia.', ((current_date - 15 + time '09:00') at time zone 'America/Santiago')),
   ('d95997b2-1681-4f0e-86f9-b20a0bfb1c65', 'pagado', 'aceptado', null, null, ((current_date - 15 + time '11:00') at time zone 'America/Santiago')),
   ('d95997b2-1681-4f0e-86f9-b20a0bfb1c65', 'aceptado', 'en_curso', null, null, ((current_date - 13 + time '10:00') at time zone 'America/Santiago')),
@@ -366,6 +401,13 @@ insert into pagos (solicitud_id, proveedor, pasarela_pago_id, medio, monto_clp, 
   ('3810b713-b894-4838-87a8-616a790e3080', 'simulado', 'sim-R-1003', 'Dinero en cuenta', 58000, 6960, 8700, 'aprobado', least(((current_date + time '08:00') at time zone 'America/Santiago'), now() - interval '10 minutes')),
   ('b7b91e33-fa63-4181-8004-5d342c7ea29f', 'simulado', 'sim-R-1004', 'Tarjeta de crédito', 35000, 4200, 5250, 'aprobado', ((current_date - 1 + time '10:00') at time zone 'America/Santiago')),
   ('206fa9be-96c5-415d-82ae-ff7e798c458d', 'simulado', 'sim-R-1005', 'Tarjeta de crédito', 30000, 3600, 4500, 'aprobado', ((current_date - 6 + time '10:00') at time zone 'America/Santiago')),
+  ('d96425ab-483d-44d6-8380-996f0fce35c2', 'simulado', 'sim-R-1006', 'Tarjeta de crédito', 18000, 2160, 2700, 'aprobado', ((current_date - 1 + time '09:00') at time zone 'America/Santiago')),
+  ('29f3daed-e5ea-45ea-8e86-3f3463d7f775', 'simulado', 'sim-R-1007', 'Tarjeta de crédito', 18000, 2160, 2700, 'aprobado', ((current_date - 1 + time '10:00') at time zone 'America/Santiago')),
+  ('1ced58f5-9332-4898-84a8-26984b0b9ec0', 'simulado', 'sim-R-1008', 'Tarjeta de crédito', 24000, 2880, 3600, 'aprobado', ((current_date - 1 + time '11:00') at time zone 'America/Santiago')),
+  ('5d3ec3c1-2507-49c9-86ba-f01dd45e1e03', 'simulado', 'sim-R-1009', 'Tarjeta de crédito', 30000, 3600, 4500, 'aprobado', ((current_date - 1 + time '12:00') at time zone 'America/Santiago')),
+  ('36c0dee2-19ef-4a08-8d21-db9d01725d9e', 'simulado', 'sim-R-1010', 'Tarjeta de crédito', 22000, 2640, 3300, 'aprobado', ((current_date - 1 + time '13:00') at time zone 'America/Santiago')),
+  ('5bd80626-2bb8-493a-895c-9a82869d9690', 'simulado', 'sim-R-1011', 'Tarjeta de crédito', 22000, 2640, 3300, 'aprobado', ((current_date - 1 + time '14:00') at time zone 'America/Santiago')),
+  ('075eec08-272a-4a1f-8ad9-98dd89e5e2ac', 'simulado', 'sim-R-1012', 'Tarjeta de crédito', 15000, 1800, 2250, 'aprobado', ((current_date - 1 + time '15:00') at time zone 'America/Santiago')),
   ('d95997b2-1681-4f0e-86f9-b20a0bfb1c65', 'simulado', 'sim-resena-0', 'Tarjeta de crédito', 32000, 3840, 4800, 'aprobado', ((current_date - 15 + time '09:00') at time zone 'America/Santiago')),
   ('2050204f-5ef6-4cfb-8a19-45941d26c320', 'simulado', 'sim-resena-1', 'Tarjeta de crédito', 32000, 3840, 4800, 'aprobado', ((current_date - 33 + time '09:00') at time zone 'America/Santiago')),
   ('c3782fde-a59c-45d0-8daa-60ffe7484e25', 'simulado', 'sim-resena-2', 'Tarjeta de crédito', 18000, 2160, 2700, 'aprobado', ((current_date - 11 + time '09:00') at time zone 'America/Santiago')),
@@ -422,6 +464,38 @@ insert into mensajes (solicitud_id, emisor_id, texto, contiene_contacto, creado_
 
 insert into reportes (solicitud_id, autor_id, tipo, motivo, creado_en) values
   ('206fa9be-96c5-415d-82ae-ff7e798c458d', 'a4564d89-c59d-469b-8296-35e2f299d393', 'reclamo_garantia', 'El masaje duró 35 minutos en vez de 60.', ((current_date - 3 + time '10:00') at time zone 'America/Santiago'));
+
+-- Horarios disponibles de ejemplo (las mismas reglas que js/data.js usa sin Supabase).
+insert into servicio_horarios (servicio_id, fecha, desde, hasta)
+select v.servicio, d.fecha, (r.x ->> 0)::time, (r.x ->> 1)::time
+from (values
+  ('3e073ce7-6874-47cf-8851-e2ac99989e83'::uuid, array[1, 2, 3, 4, 5, 6], '[["08:00","18:00"]]'::jsonb),
+  ('3070d140-e187-448c-8631-1db288ad4fd3'::uuid, array[1, 2, 3, 4, 5, 6], '[["08:00","18:00"]]'::jsonb),
+  ('5b0b9d0e-e399-4533-870a-a02b3af8e882'::uuid, array[1, 2, 3, 4, 5], '[["09:00","13:00"],["15:00","19:00"]]'::jsonb),
+  ('7a37aa3b-6155-43dc-84fd-be954295e27f'::uuid, array[1, 3, 5], '[["09:00","17:00"]]'::jsonb),
+  ('739e156b-ea43-404d-868e-d8e00f140361'::uuid, array[2, 4, 6], '[["09:00","13:00"]]'::jsonb),
+  ('b72e7c22-968e-470c-89fb-141f551efa72'::uuid, array[2, 3, 4, 5, 6], '[["10:00","13:00"],["15:00","18:00"]]'::jsonb),
+  ('8e2094c7-234e-4446-8468-a58bd9ac2cf8'::uuid, array[2, 3, 4, 5, 6], '[["10:00","13:00"],["15:00","18:00"]]'::jsonb),
+  ('d73bb565-569c-4388-838b-720140efda8b'::uuid, array[1, 2, 3, 4, 5, 6], '[["09:00","14:00"]]'::jsonb),
+  ('fd8e20d1-b90b-43d5-874e-b89032b49a21'::uuid, array[1, 2, 3, 4, 5, 6], '[["09:00","14:00"]]'::jsonb),
+  ('a466e0a4-990a-4828-8547-66a1213c9077'::uuid, array[1, 2, 3, 4, 5], '[["11:00","19:00"]]'::jsonb),
+  ('5e07317b-28df-4a5b-83c9-def75bd488ad'::uuid, array[1, 2, 3, 4, 5], '[["11:00","19:00"]]'::jsonb),
+  ('6a9e9d19-6f6f-4b0f-8717-d37f7a7f6d2a'::uuid, array[2, 3, 4, 5, 6, 7], '[["10:00","14:00"],["16:00","20:00"]]'::jsonb),
+  ('a12e7f7e-e462-4a37-816f-52d94dba6b39'::uuid, array[1, 2, 3, 4, 5, 6], '[["08:00","13:00"],["15:00","19:00"]]'::jsonb),
+  ('bafca5f5-c0be-445b-8819-b4677a42d2af'::uuid, array[1, 2, 3, 4, 5, 6], '[["08:00","13:00"],["15:00","19:00"]]'::jsonb),
+  ('29a8f5f7-e44a-4cc3-8b81-146d8f2ab36b'::uuid, array[1, 2, 3, 4, 5], '[["09:00","13:00"]]'::jsonb),
+  ('7d174d64-bf0e-4385-8c3c-0fae01878abb'::uuid, array[4, 5, 6], '[["08:00","12:00"],["15:00","19:00"]]'::jsonb),
+  ('cd788282-cc36-44d9-8cd3-2e8471b22912'::uuid, array[1, 2, 3, 4, 5], '[["16:00","21:00"]]'::jsonb)
+) as v (servicio, dias, rangos)
+join servicios sv on sv.id = v.servicio
+cross join generate_series(0, 27) as g (n)
+cross join lateral (select (now() at time zone 'America/Santiago')::date + g.n as fecha) as d
+cross join lateral jsonb_array_elements(v.rangos) as r (x)
+where extract(isodow from d.fecha)::int = any (v.dias)
+   or exists (select 1 from solicitudes so join servicios s2 on s2.id = so.servicio_id
+              where s2.prestador_id = sv.prestador_id and so.estado in ('pagado', 'aceptado', 'en_curso')
+                and (so.inicio_programado at time zone 'America/Santiago')::date = d.fecha)
+on conflict do nothing;
 
 update solicitudes s set ultimo_mensaje_en = m.ultimo from (select solicitud_id, max(creado_en) as ultimo from mensajes group by 1) m where m.solicitud_id = s.id;
 alter table solicitudes enable trigger solicitudes_evento;

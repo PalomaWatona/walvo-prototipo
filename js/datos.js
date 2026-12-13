@@ -11,7 +11,13 @@ const AVISO_CONTACTO = 'Por tu seguridad, no se comparten datos de contacto ante
 // Es el mismo correo para los dos; se elige al iniciar sesión. null en modo local.
 // prestadorId: el prestador que administra (independiente o empresa). tecnicoDe: la empresa donde trabaja como técnico.
 const SESION = { modo: 'local', usuario: null, perfil: null, esAdmin: false, prestadorId: null, tecnicoDe: null, documentos: [], roles: ['cliente'] };
-let S = { rol: 'cliente', reservas: [], postulaciones: [], resenas: [], seq: 1006, serviciosNuevos: [], pausados: [] };
+let S = { rol: 'cliente', reservas: [], postulaciones: [], resenas: [], seq: 1013, serviciosNuevos: [], pausados: [], horarios: {} };
+
+// Calendario de cada servicio. HORARIOS: { servicioId: { 'AAAA-MM-DD': [['09:00', '13:00'], …] } }, de hoy en adelante.
+// OCUPADAS: { servicioId: [{ fecha, desde, hasta }] } con desde y hasta en minutos del día: horas con una reserva activa.
+const HORARIOS = {};
+const OCUPADAS = {};
+const ESTADOS_QUE_OCUPAN = ['Pagado', 'Aceptado', 'En curso'];
 
 const COMUNA_ID = {};       // nombre → código CUT (solo con Supabase)
 const COLOR_POR_NOMBRE = Object.fromEntries(PRESTADORES.map(p => [p.nombre, p.color]));
@@ -29,6 +35,26 @@ function partesSantiago(iso) {
 const colorDe = (id, nombre) => COLOR_POR_NOMBRE[nombre]
   || PALETA[[...String(id)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % PALETA.length];
 const reemplazar = (arr, nuevos) => arr.splice(0, arr.length, ...nuevos);
+const vaciar = obj => { for (const k of Object.keys(obj)) delete obj[k]; return obj; };
+const hoySantiago = () => partesSantiago(new Date().toISOString()).fecha;
+const sumarDias = (fecha, n) => { const d = new Date(fecha + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const diaSemana = fecha => new Date(fecha + 'T12:00:00Z').getUTCDay() || 7;   // 1 lunes … 7 domingo
+
+// Agrega una reserva a las horas ocupadas: de inicio a inicio + duración, en hora de Chile.
+function marcarOcupada(servicioId, inicioIso, finIso) {
+  const a = partesSantiago(inicioIso), b = partesSantiago(finIso);
+  (OCUPADAS[servicioId] ??= []).push({ fecha: a.fecha, desde: REGLAS.minutos(a.hora), hasta: b.fecha > a.fecha ? 24 * 60 : REGLAS.minutos(b.hora) });
+}
+
+// Horas en que el cliente puede empezar el servicio un día dado: [{ hora, libre }].
+function opcionesDeHora(servicioId, fecha) {
+  const s = SERVICIOS.find(x => x.id === servicioId);
+  const rangos = HORARIOS[servicioId]?.[fecha] || [];
+  const ocupadas = (OCUPADAS[servicioId] || []).filter(o => o.fecha === fecha).map(o => [o.desde, o.hasta]);
+  const ahora = partesSantiago(new Date(Date.now() + REGLAS.ANTICIPACION_HORAS * 3600e3).toISOString());
+  const minimo = fecha < ahora.fecha ? Infinity : fecha === ahora.fecha ? REGLAS.minutos(ahora.hora) : 0;
+  return REGLAS.horasDeInicio(rangos, s?.duracionMin, ocupadas, minimo);
+}
 
 /* ---------- modo local (navegador) ---------- */
 function setEstado(r, estado, nota) {
@@ -36,8 +62,39 @@ function setEstado(r, estado, nota) {
   r.historial.push({ estado, fecha: new Date().toISOString(), ...(nota ? { nota } : {}) });
 }
 function estadoInicialLocal() {
-  return { rol: 'cliente', reservas: reservasSeed(), postulaciones: postulacionesSeed(), resenas: RESENAS_SEED.slice(), seq: 1006,
-    serviciosNuevos: [], pausados: [] };
+  const reservas = reservasSeed();
+  return { rol: 'cliente', reservas, postulaciones: postulacionesSeed(), resenas: RESENAS_SEED.slice(), seq: 1013,
+    serviciosNuevos: [], pausados: [], horarios: horariosSeed(reservas) };
+}
+// Horarios de ejemplo para las próximas 4 semanas (lo mismo que carga el seed de Supabase).
+function horariosSeed(reservas) {
+  const hoy = hoySantiago(), out = {};
+  for (const [sid, dias, rangos] of DISPONIBILIDAD_SEED) {
+    const pid = SERVICIOS_BASE.find(x => x.id === sid)?.prestadorId;
+    const conReserva = new Set(reservas.filter(r => r.prestadorId === pid && ESTADOS_QUE_OCUPAN.includes(r.estado)).map(r => r.fecha));
+    for (let i = 0; i < DIAS_DISPONIBILIDAD_SEED; i++) {
+      const f = sumarDias(hoy, i);
+      if (dias.includes(diaSemana(f)) || conReserva.has(f)) (out[sid] ??= {})[f] = rangos.map(r => r.slice());
+    }
+  }
+  return out;
+}
+// Calendario local: horarios guardados de hoy en adelante y horas ocupadas por reservas activas.
+function armarCalendarioLocal() {
+  const hoy = hoySantiago();
+  vaciar(HORARIOS); vaciar(OCUPADAS);
+  for (const [sid, dias] of Object.entries(S.horarios)) {
+    for (const [f, rangos] of Object.entries(dias)) if (f >= hoy && rangos.length) (HORARIOS[sid] ??= {})[f] = rangos;
+  }
+  for (const r of S.reservas.filter(x => ESTADOS_QUE_OCUPAN.includes(x.estado))) {
+    const sv = SERVICIOS.find(x => x.id === r.servicioId);
+    const inicio = new Date(`${r.fecha}T${r.hora}:00-03:00`);
+    const fin = new Date(inicio.getTime() + (sv?.duracionMin || REGLAS.DURACION_POR_DEFECTO) * 60e3);
+    const indep = PRESTADORES.find(p => p.id === r.prestadorId)?.tipo === 'independiente';
+    for (const s of SERVICIOS.filter(x => x.id === r.servicioId || (indep && x.prestadorId === r.prestadorId))) {
+      marcarOcupada(s.id, inicio.toISOString(), fin.toISOString());
+    }
+  }
 }
 // Catálogo local: el de data.js más los servicios que se agregaron en el prototipo, con los pausados marcados.
 function armarCatalogoLocal() {
@@ -68,6 +125,7 @@ const Local = {
       const s = JSON.parse(localStorage.getItem(STORE));
       S = s && Array.isArray(s.reservas) ? s : estadoInicialLocal();
     } catch (e) { S = estadoInicialLocal(); }
+    S.horarios ??= horariosSeed(S.reservas);   // datos guardados antes de que existiera el calendario
     Object.assign(SESION, { modo: 'local', usuario: { id: CLIENTE_ACTUAL.id, nombre: CLIENTE_ACTUAL.nombre }, esAdmin: true,
       prestadorId: PRESTADOR_ACTUAL, roles: ['cliente', 'prestador', 'admin'] });
     for (const p of PRESTADORES) {
@@ -79,18 +137,31 @@ const Local = {
     for (const r of S.reservas) r.numero ??= r.id;
     armarCatalogoLocal();
     recalcularLocal();
+    armarCalendarioLocal();
   },
-  async recargar() { recalcularLocal(); guardar(); },
+  async recargar() { recalcularLocal(); armarCalendarioLocal(); guardar(); },
   async reiniciar() {
     const rol = S.rol; S = estadoInicialLocal(); S.rol = rol;
     for (const r of S.reservas) r.numero = r.id;
     armarCatalogoLocal();
     await this.recargar();
   },
-  async crearServicio(d) {
-    S.serviciosNuevos.push({ id: 's-' + (S.seq++), prestadorId: SESION.prestadorId, cat: d.cat, nombre: d.nombre, precio: d.precio,
+  async crearServicio(d, horarios) {
+    const id = 's-' + (S.seq++);
+    S.serviciosNuevos.push({ id, prestadorId: SESION.prestadorId, cat: d.cat, nombre: d.nombre, precio: d.precio,
       unidad: d.unidad, duracionMin: d.duracionMin, incluye: d.incluye });
     armarCatalogoLocal();
+    await this.guardarHorarios(id, horarios);
+  },
+  // horarios: { fecha: [[desde, hasta]] }. Reemplaza los de hoy en adelante; los días pasados quedan.
+  async guardarHorarios(servicioId, horarios) {
+    const hoy = hoySantiago();
+    const previos = Object.fromEntries(Object.entries(S.horarios[servicioId] || {}).filter(([f]) => f < hoy));
+    for (const [f, rangos] of Object.entries(horarios)) {
+      if (f < hoy) throw new Error('No se pueden agregar horarios en días que ya pasaron');
+      if (rangos.some(([a, b]) => a >= b)) throw new Error('Cada horario debe terminar después de empezar');
+    }
+    S.horarios[servicioId] = { ...previos, ...Object.fromEntries(Object.entries(horarios).map(([f, r]) => [f, REGLAS.unirRangos(r)]).filter(([, r]) => r.length)) };
   },
   async cambiarServicio(id, activo) {
     S.pausados = activo ? S.pausados.filter(x => x !== id) : [...new Set([...S.pausados, id])];
@@ -99,6 +170,9 @@ const Local = {
 
   async contratar({ servicioId, comuna, direccion, fecha, hora, nota, metodo }) {
     const s = SERVICIOS.find(x => x.id === servicioId);
+    const opcion = opcionesDeHora(servicioId, fecha).find(o => o.hora === hora);
+    if (!opcion) throw new Error('Ese horario no está disponible. Elige un día y una hora del calendario del prestador');
+    if (!opcion.libre) throw new Error('Esa hora ya está tomada. Elige otra del calendario');
     const id = 'R-' + (S.seq++);
     const r = {
       id, numero: id, clienteId: SESION.usuario.id, clienteNombre: SESION.usuario.nombre, servicioId, prestadorId: s.prestadorId,
@@ -111,7 +185,13 @@ const Local = {
   },
   async aceptar(r, tecnico) { r.tecnico = tecnico; setEstado(r, 'Aceptado', `Técnico asignado: ${tecnico}.`); },
   async rechazar(r) { setEstado(r, 'Rechazado', 'Se devolvió el pago completo al cliente.'); },
-  async cancelar(r) { setEstado(r, 'Cancelado', 'Se devolvió el pago completo al cliente.'); },
+  async cancelar(r) {
+    const cargo = REGLAS.cargoCancelacion(r.monto, r.estado === 'Aceptado', (inicioReserva(r) - Date.now()) / 3600e3);
+    if (!cargo) { setEstado(r, 'Cancelado', 'Se devolvió el pago completo al cliente.'); return; }
+    if (inicioReserva(r) <= Date.now()) throw new Error('La hora del servicio ya pasó. Si hubo un problema, escríbele a Walvo');
+    r.cargoCancelacion = cargo;
+    setEstado(r, 'Cancelado', `Cancelación con menos de 24 horas de anticipación: se devolvieron ${clp.format(r.monto - cargo)} al cliente y se cobró ${clp.format(cargo)} por cancelación tardía.`);
+  },
   async llegada(r) { setEstado(r, 'En curso'); },
   async confirmarCodigo(r, codigo) { if (codigo !== r.codigo) return false; confirmarLocal(r); return true; },
   async reclamar(r, texto) {
@@ -186,6 +266,9 @@ const Local = {
   },
 };
 
+// En modo local las horas son de Chile continental (UTC-3), igual que en la base.
+const inicioReserva = r => r.inicio ? new Date(r.inicio).getTime() : new Date(`${r.fecha}T${r.hora}:00-03:00`).getTime();
+
 /* ---------- modo Supabase ---------- */
 const uno = x => Array.isArray(x) ? (x[0] ?? null) : (x ?? null);
 const porN = (a, b) => a.n - b.n;
@@ -239,13 +322,19 @@ const Nube = {
 
   async recargar() {
     const sb = this.sb;
-    const [cats, coms, prest, serv, res] = await Promise.all([
+    const hoy = hoySantiago();
+    const [cats, coms, prest, serv, res, hor, ocup] = await Promise.all([
       this.q(sb.from('categorias').select('id, nombre, slug, descripcion').eq('activa', true).order('id')),
       this.q(sb.from('comunas').select('id, nombre').order('id')),
       this.q(sb.from('prestadores_publicos').select('*')),
       this.q(sb.from('servicios').select('id, prestador_id, categoria_id, nombre, incluye, precio_clp, unidad, duracion_min, activo')),
       this.q(sb.from('resenas_publicas').select('*').order('creado_en', { ascending: false })),
+      this.q(sb.from('servicio_horarios').select('servicio_id, fecha, desde, hasta').gte('fecha', hoy).order('fecha').order('desde').limit(10000)),
+      this.q(sb.from('horas_ocupadas').select('servicio_id, inicio, fin').limit(10000)),
     ]);
+    vaciar(HORARIOS); vaciar(OCUPADAS);
+    for (const h of hor) ((HORARIOS[h.servicio_id] ??= {})[h.fecha] ??= []).push([h.desde.slice(0, 5), h.hasta.slice(0, 5)]);
+    for (const o of ocup) marcarOcupada(o.servicio_id, o.inicio, o.fin);
     const slugDe = Object.fromEntries(cats.map(c => [c.id, c.slug]));
     const comunaDe = Object.fromEntries(coms.map(c => [c.id, c.nombre]));
     reemplazar(CATEGORIAS, cats.map(c => ({ id: c.slug, dbId: c.id, nombre: c.nombre, desc: c.descripcion || '' })));
@@ -267,7 +356,7 @@ const Nube = {
 
     const [sols, nombres, equipo, docs] = await Promise.all([
       this.q(sb.from('solicitudes').select(`id, numero, cliente_id, servicio_id, prestador_id, tecnico_id, comuna_id, direccion,
-        indicaciones, inicio_programado, estado, precio_clp, acepta_antes_de, creado_en,
+        indicaciones, inicio_programado, estado, precio_clp, acepta_antes_de, creado_en, cargo_cancelacion_clp,
         pagos (medio, estado, comision_clp, retencion_clp),
         garantias (vence_en, estado, resolucion, monto_retenido),
         solicitud_eventos (n, a_estado, nota, creado_en),
@@ -323,6 +412,7 @@ const Nube = {
       reclamo: reclamo ? { texto: reclamo.motivo, fecha: reclamo.creado_en } : null,
       resolucion: reclamo?.resolucion || gar?.resolucion || null,
       reembolso: gar?.estado === 'ejecutada' && s.estado === 'cerrado' ? gar.monto_retenido : null,
+      cargoCancelacion: s.cargo_cancelacion_clp,
     };
   },
 
@@ -361,10 +451,18 @@ const Nube = {
     await this.q(this.sb.from('documentos').insert({ prestador_id: prestadorId, tipo, archivo_path: ruta }));
   },
   // La base solo acepta servicios de un prestador aprobado, en las categorías que declaró al postular.
-  crearServicio(d) {
+  // Se crea pausado, se guardan sus horarios y recién entonces se publica: nunca queda visible sin calendario.
+  async crearServicio(d, horarios) {
     const catId = CATEGORIAS.find(c => c.id === d.cat)?.dbId;
-    return this.q(this.sb.from('servicios').insert({ prestador_id: SESION.prestadorId, categoria_id: catId, nombre: d.nombre,
-      incluye: d.incluye.join('\n') || null, precio_clp: d.precio, unidad: d.unidad, duracion_min: d.duracionMin }));
+    const nuevo = await this.q(this.sb.from('servicios').insert({ prestador_id: SESION.prestadorId, categoria_id: catId, nombre: d.nombre,
+      incluye: d.incluye.join('\n') || null, precio_clp: d.precio, unidad: d.unidad, duracion_min: d.duracionMin, activo: false })
+      .select('id').single());
+    await this.guardarHorarios(nuevo.id, horarios);
+    await this.cambiarServicio(nuevo.id, true);
+  },
+  guardarHorarios(servicioId, horarios) {
+    const lista = Object.entries(horarios).flatMap(([fecha, rangos]) => REGLAS.unirRangos(rangos).map(([desde, hasta]) => ({ fecha, desde, hasta })));
+    return this.rpc('guardar_horarios', { p_servicio: servicioId, p_horarios: lista });
   },
   cambiarServicio(id, activo) { return this.q(this.sb.from('servicios').update({ activo }).eq('id', id)); },
   async verificar(id, ok) {
