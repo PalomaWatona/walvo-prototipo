@@ -17,19 +17,19 @@ En los dos casos los servicios se pagan solo con el saldo en Walvo: no hay pago 
 
 En modo local se cambia de rol con el selector «Ver como» y «Reiniciar datos» vuelve a los datos de ejemplo. Con Supabase, cada persona entra con su cuenta y ve solo lo que le corresponde.
 
-### Dos entradas: clientes y prestadores
+### Una sola página, dos formas de entrar
 
-Con Supabase el sitio tiene dos links:
+Con Supabase todo está en `index.html`. Al tocar «Entrar» se elige cómo:
 
-- **Link principal (`index.html`), solo para clientes.** Ahí se entra o se crea una cuenta de cliente para buscar, contratar, pagar y seguir servicios. En el cuadro para entrar se elige «Cliente» o «Prestador de servicios»: la opción de prestador no deja entrar ahí mismo, solo lleva al acceso de prestadores (o al formulario de postulación, para quien aún no es prestador). El administrador (`usuarios.es_admin`) también entra por este link y suma su panel.
-- **Acceso de prestadores (`prestadores.html`).** Solo entran cuentas que Walvo aprobó: un prestador aprobado (o suspendido, para que vea su estado) y los técnicos de una empresa aprobada. Cualquier otra cuenta que intente entrar ahí queda fuera y se le cierra la sesión. Esta entrada guarda su sesión aparte de la del link principal.
+- **Cliente.** Se entra o se crea una cuenta de cliente para buscar, contratar, pagar y seguir servicios. El administrador (`usuarios.es_admin`) también entra así y suma su panel.
+- **Prestador de servicios.** Solo pasan cuentas que Walvo aprobó: un prestador aprobado (o suspendido, para que vea su estado) y los técnicos de una empresa aprobada. Cualquier otra cuenta queda fuera y se le cierra la sesión. Aquí no se crean cuentas: quien todavía no es prestador envía su postulación. El navegador recuerda cómo entró la persona hasta que sale.
 
 Cómo llega alguien a ser prestador:
 
 1. En el link principal, en «Para profesionales» o en el cuadro para entrar (opción «Prestador de servicios», «¿Todavía no eres prestador de Walvo? Postula como prestador»), llena el formulario: tipo de cuenta, nombre o razón social, RUT, nombre de contacto, correo, teléfono, categorías, comunas, experiencia y documentos. No necesita cuenta.
 2. La postulación queda **pendiente** en la tabla `postulaciones` y los documentos en el bucket privado `postulaciones`. Al administrador le llega un correo de aviso (Edge Function `avisar-postulacion`).
 3. El administrador la revisa en Verificaciones. Al aprobarla (Edge Function `aprobar-postulacion`), Walvo crea la cuenta con el correo de la postulación como usuario, crea el perfil de prestador aprobado con sus categorías y comunas, y le manda al prestador un enlace para que **él mismo cree su clave**. Si el correo al prestador no está configurado, el panel muestra el enlace para que el administrador se lo mande. Si el correo ya tenía una cuenta de cliente con clave, se usa esa misma cuenta y entra con su clave de siempre.
-4. Con su clave, el prestador entra por `prestadores.html` y ve su panel: solicitudes, cobros, equipo y servicios.
+4. El enlace lleva a la página principal: ahí el prestador crea su clave y queda dentro como prestador. Después entra con «Entrar» > «Prestador de servicios» y ve su panel: solicitudes, cobros, equipo y servicios.
 
 Nadie elige ni envía la clave de otra persona: la cuenta se crea sin clave y el enlace (de un solo uso; vence según «Email OTP Expiration» en Authentication > Providers > Email, una hora por defecto) le permite al prestador elegirla. Si se pierde o vence, el administrador puede generar uno nuevo con «Nuevo enlace de acceso».
 
@@ -44,11 +44,11 @@ Las Edge Functions están en `supabase/functions` y declaradas en `supabase/conf
 | `AVISO_CORREO` | Correo del administrador que recibe el aviso de cada postulación nueva. |
 | `RESEND_API_KEY` | Clave de [Resend](https://resend.com), el servicio que manda los correos. Sin ella no sale ningún correo, pero todo lo demás funciona: las postulaciones se ven en el panel y el enlace para el prestador se muestra al aprobar. |
 | `CORREO_REMITENTE` | Opcional. Remitente, por ejemplo `Walvo <hola@tudominio.cl>`, de un dominio verificado en Resend. Sin dominio verificado, Resend solo deja mandar correos a la dirección de la propia cuenta de Resend: llega el aviso al administrador, pero no el correo al prestador. |
-| `SITIO_URL`, `PORTAL_PRESTADORES_URL` | Opcionales. Direcciones del link principal y del acceso de prestadores, por si la función no las recibe del navegador. |
+| `SITIO_URL` | Opcional. Dirección de la página principal, por si la función no la recibe del navegador. Ahí llegan el enlace para crear la clave y la vuelta de Webpay. |
 | `TBK_AMBIENTE` | `integracion` (por defecto) o `produccion`. En integración, `recarga-webpay` usa las credenciales públicas de prueba de Transbank y no mueve dinero real. |
 | `TBK_CODIGO_COMERCIO`, `TBK_API_KEY` | Solo para `produccion`: código de comercio de Webpay Plus y llave secreta que entrega Transbank al firmar el contrato. Sin ellas, en producción la recarga con Webpay responde que no está habilitada. |
 
-Además, en Authentication > URL Configuration > Redirect URLs agrega la dirección de `prestadores.html` (por ejemplo `https://TU-USUARIO.github.io/walvo-prototipo/prestadores.html`), porque ahí llega el enlace para crear la clave. Para que «Olvidé mi clave» llegue a cualquier correo, Supabase pide configurar un SMTP propio en Authentication > Emails > SMTP Settings; el correo de prueba de Supabase solo llega a los miembros del equipo del proyecto.
+Además, en Authentication > URL Configuration la dirección de la página principal (por ejemplo `https://TU-USUARIO.github.io/walvo-prototipo/`) tiene que estar como Site URL o en Redirect URLs, porque ahí llega el enlace para crear la clave. Para que «Olvidé mi clave» llegue a cualquier correo, Supabase pide configurar un SMTP propio en Authentication > Emails > SMTP Settings; el correo de prueba de Supabase solo llega a los miembros del equipo del proyecto.
 
 ## Archivos
 

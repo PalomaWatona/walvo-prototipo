@@ -140,7 +140,7 @@ test('aprobar: exige sesión de administrador', async () => {
 
 test('aprobar: correo nuevo crea la cuenta sin clave y devuelve el enlace para crearla si no hay correo configurado', async () => {
   const db = baseFalsa({ postulacion: postulacion() });
-  const portal = ORIGEN + '/walvo-prototipo/prestadores.html';
+  const portal = ORIGEN + '/walvo-prototipo/';
   const r = await leer(await aprobarPostulacion(pedir({ id: PID, portal }, { token: 'token-admin' }), { db, env: envDe({}), fetch: resendFalso() }));
   assert.equal(r.status, 200);
   assert.equal(db.log.creadas.length, 1);
@@ -157,14 +157,14 @@ test('aprobar: correo nuevo crea la cuenta sin clave y devuelve el enlace para c
 
 test('aprobar: con correo configurado se lo manda al prestador y no muestra el enlace', async () => {
   const db = baseFalsa({ postulacion: postulacion() }), f = resendFalso();
-  const env = envDe({ RESEND_API_KEY: 're_x', CORREO_REMITENTE: 'Walvo <avisos@walvo.cl>', PORTAL_PRESTADORES_URL: 'https://walvo.cl/prestadores.html' });
+  const env = envDe({ RESEND_API_KEY: 're_x', CORREO_REMITENTE: 'Walvo <avisos@walvo.cl>', SITIO_URL: 'https://walvo.cl/' });
   const r = await leer(await aprobarPostulacion(pedir({ id: PID }, { token: 'token-admin', origen: null }), { db, env, fetch: f }));
   assert.equal(r.correoEnviado, true);
   assert.equal(r.enlace, null);
   assert.deepEqual(f.enviados[0].to, ['ana@correo.cl']);
   assert.equal(f.enviados[0].from, 'Walvo <avisos@walvo.cl>');
   assert.match(f.enviados[0].text, /type=recovery/);
-  assert.match(f.enviados[0].text, /https:\/\/walvo\.cl\/prestadores\.html/);
+  assert.match(f.enviados[0].text, /https:\/\/walvo\.cl\/ con «Entrar» y elige «Prestador de servicios»/);
 });
 
 test('aprobar: si la persona ya usaba Walvo con clave, no se crea cuenta ni enlace', async () => {

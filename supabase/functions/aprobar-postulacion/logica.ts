@@ -1,14 +1,14 @@
 // Aprueba una postulación de prestador. Solo un administrador de Walvo (se comprueba con su sesión).
 //  1. Busca la cuenta del correo postulado. Si no existe, la crea sin clave.
 //  2. aprobar_postulacion() crea el prestador ya aprobado, con sus categorías y comunas.
-//  3. Si la cuenta nunca ha entrado, genera un enlace para que el prestador cree su propia clave y entre por el
-//     acceso de prestadores. Nadie más conoce ni envía su clave.
+//  3. Si la cuenta nunca ha entrado, genera un enlace para que el prestador cree su propia clave y entre como
+//     prestador. Nadie más conoce ni envía su clave.
 //  4. Si hay correo configurado, se lo manda. Si no se pudo enviar, le devuelve el enlace al administrador
 //     para que se lo haga llegar él.
 // Con { nuevoEnlace: true } genera otro enlace para una postulación ya aprobada (los enlaces vencen).
 //
-// Secretos: RESEND_API_KEY y CORREO_REMITENTE (opcionales, para el correo al prestador) y
-// PORTAL_PRESTADORES_URL (opcional; si no, se usa la dirección que manda el navegador del administrador).
+// Secretos: RESEND_API_KEY y CORREO_REMITENTE (opcionales, para el correo al prestador) y SITIO_URL (opcional:
+// dirección de Walvo si no llega la que manda el navegador del administrador). Ahí llega el enlace y ahí se entra.
 
 import { ErrorVisible, esUuid, json, leerJson, urlDelSitio } from '../_compartido/http.ts';
 import { enviarCorreo, esc } from '../_compartido/correo.ts';
@@ -42,11 +42,11 @@ async function avisarPrestador(deps: Deps, p: any, enlace: string | null, portal
     <p>Aprobamos tu postulación para ofrecer servicios en Walvo como <strong>${esc(p.nombre)}</strong>.</p>
     <p>${paso}</p>
     <p><a href="${esc(destino)}">${enlace ? 'Crear mi clave' : 'Entrar como prestador'}</a></p>
-    ${portal ? `<p>Después, entra siempre por el acceso de prestadores: <a href="${esc(portal)}">${esc(portal)}</a></p>` : ''}
+    ${portal ? `<p>Después, entra en <a href="${esc(portal)}">${esc(portal)}</a> con «Entrar» y elige «Prestador de servicios».</p>` : ''}
     <p>Tu usuario es este correo: ${esc(p.correo)}</p>
   </div>`;
   const texto = `Hola, ${p.contacto.split(' ')[0]}:\n\nAprobamos tu postulación para ofrecer servicios en Walvo como ${p.nombre}.\n\n`
-    + `${paso}\n${destino}\n\n${portal ? `Después, entra siempre por el acceso de prestadores: ${portal}\n\n` : ''}Tu usuario es este correo: ${p.correo}`;
+    + `${paso}\n${destino}\n\n${portal ? `Después, entra en ${portal} con «Entrar» y elige «Prestador de servicios».\n\n` : ''}Tu usuario es este correo: ${p.correo}`;
   return enviarCorreo(deps.env, deps.fetch, { para: p.correo, asunto: 'Tu postulación a Walvo fue aprobada', html, texto });
 }
 
@@ -64,7 +64,7 @@ export async function aprobarPostulacion(req: Request, deps: Deps): Promise<Resp
   const { data: p, error } = await db.from('postulaciones').select('*').eq('id', id).maybeSingle();
   if (error) throw error;
   if (!p) throw new ErrorVisible('No encontramos esa postulación', 404);
-  const destino = urlDelSitio(portal, req) || env('PORTAL_PRESTADORES_URL') || undefined;
+  const destino = urlDelSitio(portal, req) || env('SITIO_URL') || undefined;
 
   if (nuevoEnlace) {
     if (p.estado !== 'aprobada') throw new ErrorVisible('Esta postulación no está aprobada', 409);

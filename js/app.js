@@ -159,8 +159,7 @@ function pintarCuenta() {
     : SESION.usuario
       ? `<span class="cuenta-nombre" title="${esc(SESION.usuario.correo || '')}">${ico('user')} ${esc(SESION.usuario.nombre.split(' ')[0])} <span class="badge">${PORTAL === 'prestador' ? 'Prestador' : 'Cliente'}</span></span>
         <button class="btn sm" data-action="salir">Salir</button>`
-      // En el acceso de prestadores el formulario para entrar ya está en la página.
-      : PORTAL === 'prestador' ? '' : '<button class="btn sm primary" data-action="entrar">Entrar</button>';
+      : '<button class="btn sm primary" data-action="entrar">Entrar</button>';
 }
 const pedirSesion = texto => `<div class="card empty">${ico('lock')}<p>${texto}</p><button class="btn primary" data-action="entrar">Entrar o crear cuenta</button></div>`;
 
@@ -635,13 +634,14 @@ const REQUISITOS = `<ul class="list-plain">
   <li>${ico('check')} Un administrador de Walvo revisa todo antes de que puedas publicar servicios.</li></ul>`;
 
 // Formulario público para postular como prestador. No crea una cuenta: la postulación queda pendiente y le llega un
-// aviso al administrador. Recién cuando la aprueba se crea la cuenta del prestador, que entra por prestadores.html.
+// aviso al administrador. Recién cuando la aprueba se crea la cuenta del prestador, que entra eligiendo
+// «Prestador de servicios» en el cuadro para entrar.
 function vistaOfrecer(q) {
   if (q.ok) {
     const r = vistaOfrecer.resultado || {};
     return `<div class="card empty" style="max-width:620px;margin:40px auto">${ico('check')}
       <h1 style="font-size:1.8rem;color:var(--tinta)">Recibimos tu postulación</h1>
-      <p>Vamos a revisar tus datos y tus documentos. Si la aprobamos, te llegará un correo con el enlace para crear tu clave y entrar al acceso de prestadores.</p>
+      <p>Vamos a revisar tus datos y tus documentos. Si la aprobamos, te llegará un correo con el enlace para crear tu clave y entrar como prestador.</p>
       ${r.documentosFallidos?.length ? `<p class="note warn small">No pudimos subir: ${esc(r.documentosFallidos.join(', '))}. Te los pediremos al revisar tu postulación.</p>` : ''}
       ${enNube() ? '' : '<p class="small">En este prototipo puedes aprobarla tú: cambia arriba a <strong>Administrador</strong> y entra a Verificaciones.</p>'}
       <a class="btn" href="#/">Volver al inicio</a></div>`;
@@ -653,7 +653,8 @@ function vistaOfrecer(q) {
   return `<div style="max-width:780px;margin:0 auto">${intro}
     <div class="card"><h2>Cómo funciona</h2>${REQUISITOS}
       <p class="muted small" style="margin:8px 0 0">Envías este formulario y queda pendiente. Si te aprobamos, te mandamos a tu correo el enlace para crear tu clave y entrar como prestador.
-      ${enNube() ? `¿Ya te aprobaron? <a href="${esc(urlPortalPrestadores())}">Entra al acceso de prestadores</a>.` : ''}</p></div>
+      ${!enNube() ? '' : SESION.usuario ? '¿Ya te aprobaron? Sal de tu cuenta de cliente y entra eligiendo «Prestador de servicios».'
+        : '¿Ya te aprobaron? <button type="button" class="link-btn" data-action="entrar" data-perfil="prestador">Entra como prestador</button>.'}</p></div>
     ${formularioPostulacion()}</div>`;
 }
 
@@ -727,27 +728,13 @@ function vistaPostulacion() {
   </div>`;
 }
 
-/* ---------- acceso de prestadores (prestadores.html) ---------- */
-function vistaAccesoPrestadores() {
-  return `<div style="max-width:460px;margin:40px auto">
-    <div class="page-head"><h1>Acceso de prestadores</h1>
-      <p class="muted">Entra con el correo con que postulaste y la clave que creaste con el enlace que te enviamos.</p></div>
-    <form class="card" data-form="entrar">
-      <label class="field"><span>Correo</span><input name="correo" type="email" required autocomplete="email"></label>
-      <label class="field"><span>Clave</span><input name="clave" type="password" required minlength="8" autocomplete="current-password"></label>
-      <button class="btn primary block">Entrar</button>
-      <p class="muted small" style="margin:14px 0 0;text-align:center"><button type="button" class="link-btn" data-action="olvide-clave">Olvidé mi clave</button></p>
-    </form>
-    <p class="muted small" style="text-align:center">¿Todavía no eres prestador de Walvo? <a href="${esc(new URL('index.html#/ofrecer', location.href).href)}">Envía tu postulación</a>.</p>
-  </div>`;
-}
-// Cuenta sin un perfil de prestador aprobado: no ve nada del panel.
+/* ---------- entrada como prestador ---------- */
+// Cuenta que entró como prestador y ya no tiene un perfil aprobado (por ejemplo, la rechazaron después): no ve nada del panel.
 function vistaSinAcceso() {
   return `<div class="card empty" style="max-width:620px;margin:40px auto">${ico('lock')}
     <h1 style="font-size:1.6rem;color:var(--tinta)">Esta cuenta no tiene acceso de prestador</h1>
-    <p>Al acceso de prestadores solo entran cuentas que Walvo aprobó. Si ya enviaste tu postulación, te avisaremos por correo cuando esté revisada.</p>
-    <div class="btn-row" style="justify-content:center"><a class="btn" href="${esc(new URL('index.html#/ofrecer', location.href).href)}">Postular como prestador</a>
-      <button class="btn" data-action="salir">Salir</button></div></div>`;
+    <p>Como prestador solo entran cuentas que Walvo aprobó. Si ya enviaste tu postulación, te avisaremos por correo cuando esté revisada.</p>
+    <div class="btn-row" style="justify-content:center"><button class="btn" data-action="salir">Salir</button></div></div>`;
 }
 // Se abre con el enlace del correo (aprobación o "olvidé mi clave"): la persona elige su clave.
 function vistaCrearClave() {
@@ -942,12 +929,12 @@ function mostrarAprobacion(r, nombre) {
        <label class="field"><span>Enlace para crear su clave</span><input readonly value="${esc(r.enlace)}" onclick="this.select()"></label>
        <button type="button" class="btn block" data-action="copiar-enlace">Copiar enlace</button>`
     : r.correoEnviado
-    ? `<p>Le enviamos a <strong>${esc(r.correo)}</strong> el enlace para crear su clave. Después entra por el acceso de prestadores.</p>`
-    : `<p>La cuenta de <strong>${esc(r.correo)}</strong> ya tenía clave, así que puede entrar con ella por el acceso de prestadores.</p>`;
+    ? `<p>Le enviamos a <strong>${esc(r.correo)}</strong> el enlace para crear su clave. Después entra en Walvo eligiendo «Prestador de servicios».</p>`
+    : `<p>La cuenta de <strong>${esc(r.correo)}</strong> ya tenía clave, así que puede entrar con ella en Walvo eligiendo «Prestador de servicios».</p>`;
   m.innerHTML = `<div class="modal-body">
     <div class="modal-head"><h2 style="margin:0">${esc(nombre)} quedó aprobado</h2><button type="button" class="icon-btn" data-action="cerrar-modal" aria-label="Cerrar">${ico('x')}</button></div>
     ${cuerpo}
-    <p class="muted small" style="margin-top:14px">Acceso de prestadores: <a href="${esc(r.portal)}" target="_blank" rel="noopener">${esc(r.portal)}</a></p>
+    ${r.portal ? `<p class="muted small" style="margin-top:14px">Dirección para entrar: <a href="${esc(r.portal)}" target="_blank" rel="noopener">${esc(r.portal)}</a></p>` : ''}
   </div>`;
   if (!m.open) m.showModal();
 }
@@ -962,10 +949,10 @@ function render() {
 
   // Con el enlace del correo, antes de todo la persona crea su clave.
   if (enNube() && ENLACE_CLAVE && SESION.usuario) { $('#nav').innerHTML = ''; $('#app').innerHTML = vistaCrearClave(); render._ultima = location.hash; return; }
-  // Acceso de prestadores: sin sesión, solo el formulario para entrar; con una cuenta sin aprobar, nada del panel.
-  if (enNube() && PORTAL === 'prestador' && (!SESION.usuario || !SESION.accesoPrestador)) {
+  // Entró como prestador con una cuenta que ya no está aprobada: nada del panel.
+  if (enNube() && PORTAL === 'prestador' && !SESION.accesoPrestador) {
     $('#nav').innerHTML = '';
-    $('#app').innerHTML = SESION.usuario ? vistaSinAcceso() : vistaAccesoPrestadores();
+    $('#app').innerHTML = vistaSinAcceso();
     render._ultima = location.hash;
     return;
   }
@@ -973,7 +960,7 @@ function render() {
   // Cada rol ve sus pantallas; las fichas públicas y el detalle de un pedido son compartidos (el detalle revisa quién lo pide).
   // Un profesional sin aprobar solo ve su postulación.
   const deCliente = [undefined, 'servicios', 'mis-servicios', 'saldo', 'ofrecer'];
-  // En el acceso de prestadores no se contrata: el catálogo y la postulación están en el link principal.
+  // Quien entró como prestador no contrata: el catálogo y la postulación son para quien entra como cliente.
   if (enNube() && PORTAL === 'prestador' && (deCliente.includes(zona) || zona === 'servicio')) { location.replace(inicioRol(S.rol)); return; }
   const permitida = zona === 'panel' ? S.rol === 'prestador' && tabsPrestador().some(([t]) => t === partes[1])
     : zona === 'admin' ? S.rol === 'admin' && SESION.esAdmin
@@ -1025,42 +1012,35 @@ function abrirPago(datos) {
 }
 
 /* ---------- entrar o crear cuenta (solo con Supabase) ---------- */
-// Al entrar se elige cómo: como cliente (este formulario) o como prestador de servicios. La opción de prestador no
-// crea acceso nuevo: solo lleva a prestadores.html, donde entran únicamente los prestadores que Walvo aprobó.
-// Quien todavía no es prestador envía el formulario de postulación.
+// Al entrar se elige cómo: como cliente o como prestador de servicios. Como prestador solo pasa una cuenta que Walvo
+// aprobó (lo revisa Datos.entrar); no se crean cuentas de prestador aquí: quien todavía no lo es envía su postulación.
 function abrirLogin(modo = 'entrar', perfil = 'cliente', correo = '') {
-  const nuevo = modo === 'registrar';
   const comoPrestador = perfil === 'prestador';
+  const nuevo = modo === 'registrar' && !comoPrestador;
   const m = $('#modal');
-  const opcion = (p, texto) => `<button type="button" class="chip${perfil === p ? ' active' : ''}" data-action="${nuevo ? 'registro' : 'entrar'}"
+  const opcion = (p, texto) => `<button type="button" class="chip${perfil === p ? ' active' : ''}" data-action="${modo === 'registrar' ? 'registro' : 'entrar'}"
       data-perfil="${p}" role="radio" aria-checked="${perfil === p}">${texto}</button>`;
-  const selector = `<div class="chips login-perfil" role="radiogroup" aria-label="Cómo quieres entrar">
-      ${opcion('cliente', 'Cliente')}${opcion('prestador', 'Prestador de servicios')}</div>`;
-  const cabeza = titulo => `<div class="modal-head"><h2 style="margin:0">${titulo}</h2><button type="button" class="icon-btn" data-action="cerrar-modal" aria-label="Cerrar">${ico('x')}</button></div>`;
-  m.innerHTML = comoPrestador
-    ? `<div class="modal-body">
-    ${cabeza('Entra como prestador')}
-    ${selector}
-    <p class="muted small" style="margin:14px 0">Los prestadores aprobados por Walvo entran por el acceso de prestadores, con el correo con que postularon y la clave que crearon con el enlace que les enviamos.</p>
-    <a class="btn primary block" href="${esc(urlPortalPrestadores())}">Ir al acceso de prestadores</a>
-    <div class="note" style="margin-top:16px;text-align:center">¿Todavía no eres prestador de Walvo?
-      <a href="#/ofrecer" data-action="ir-postular">Postula como prestador</a></div>
-  </div>`
-    : `<form class="modal-body" data-form="${modo}" method="dialog">
-    ${cabeza(nuevo ? 'Crea tu cuenta de cliente' : 'Entra como cliente')}
-    ${selector}
-    <p class="muted small" style="margin:14px 0">Para contratar servicios en Walvo.</p>
+  m.innerHTML = `<form class="modal-body" data-form="${nuevo ? 'registrar' : 'entrar'}" method="dialog">
+    <div class="modal-head"><h2 style="margin:0">${comoPrestador ? 'Entra como prestador' : nuevo ? 'Crea tu cuenta de cliente' : 'Entra como cliente'}</h2><button type="button" class="icon-btn" data-action="cerrar-modal" aria-label="Cerrar">${ico('x')}</button></div>
+    <div class="chips login-perfil" role="radiogroup" aria-label="Cómo quieres entrar">
+      ${opcion('cliente', 'Cliente')}${opcion('prestador', 'Prestador de servicios')}</div>
+    <input type="hidden" name="perfil" value="${comoPrestador ? 'prestador' : 'cliente'}">
+    <p class="muted small" style="margin:14px 0">${comoPrestador
+      ? 'Para prestadores aprobados por Walvo. Entra con el correo con que postulaste y la clave que creaste con el enlace que te enviamos.'
+      : 'Para contratar servicios en Walvo.'}</p>
     ${nuevo ? `<label class="field"><span>Nombre y apellido</span><input name="nombre" required autocomplete="name"></label>` : ''}
     <label class="field"><span>Correo</span><input name="correo" type="email" required autocomplete="email" value="${esc(correo)}"></label>
     <label class="field"><span>Clave</span><input name="clave" type="password" required minlength="8" autocomplete="${nuevo ? 'new-password' : 'current-password'}"></label>
     <button class="btn primary block">${nuevo ? 'Crear cuenta' : 'Entrar'}</button>
-    <p class="muted small" style="margin:14px 0 0;text-align:center">${nuevo
-      ? '¿Ya tienes cuenta? <button type="button" class="link-btn" data-action="entrar">Entra aquí</button>'
-      : '¿Primera vez en Walvo? <button type="button" class="link-btn" data-action="registro">Crea tu cuenta</button>'}
-      ${nuevo ? '' : '<br><button type="button" class="link-btn" data-action="olvide-clave">Olvidé mi clave</button>'}</p>
+    <p class="muted small" style="margin:14px 0 0;text-align:center">${comoPrestador ? ''
+      : nuevo ? '¿Ya tienes cuenta? <button type="button" class="link-btn" data-action="entrar">Entra aquí</button>'
+      : '¿Primera vez en Walvo? <button type="button" class="link-btn" data-action="registro">Crea tu cuenta</button><br>'}
+      ${nuevo ? '' : '<button type="button" class="link-btn" data-action="olvide-clave">Olvidé mi clave</button>'}</p>
+    ${comoPrestador ? `<div class="note" style="margin-top:16px;text-align:center">¿Todavía no eres prestador de Walvo?
+      <a href="#/ofrecer" data-action="ir-postular">Postula como prestador</a></div>` : ''}
   </form>`;
   if (!m.open) m.showModal();
-  m.querySelector(comoPrestador ? '.login-perfil .active' : nuevo ? 'input[name="nombre"]' : correo ? 'input[name="clave"]' : 'input[name="correo"]').focus();
+  m.querySelector(nuevo ? 'input[name="nombre"]' : correo ? 'input[name="clave"]' : 'input[name="correo"]').focus();
 }
 // Qué opción se eligió en el selector de la ventana para entrar; por defecto, cliente.
 const perfilDe = el => el?.dataset?.perfil === 'prestador' ? 'prestador' : 'cliente';
@@ -1347,7 +1327,7 @@ document.addEventListener('submit', e => {
 
 $('#rol').addEventListener('change', e => {
   S.rol = e.target.value;
-  if (enNube()) localStorage.setItem(CLAVE_ROL, S.rol); else guardar();
+  if (enNube()) localStorage.setItem(claveRol(), S.rol); else guardar();
   ir(inicioRol(S.rol));
 });
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') e.target.close(); });
