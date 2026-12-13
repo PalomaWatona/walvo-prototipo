@@ -7,11 +7,11 @@ Es HTML, CSS y JavaScript sin paso de compilación. Funciona de dos maneras:
 - **Con Supabase:** si existe `js/config.js` con la URL y la clave pública de un proyecto, lee y escribe en Supabase, con cuentas de Supabase Auth, seguridad por fila (RLS) y documentos en un bucket privado.
 - **Sin configuración:** igual que antes, con datos ficticios guardados solo en el navegador (localStorage).
 
-En los dos casos los pagos con tarjeta son simulados. El saldo en Walvo es real dentro de la base: se recarga por transferencia (la confirma un administrador) o con Webpay de Transbank, que por ahora corre en su ambiente de prueba (ver «Saldo en Walvo y recargas»).
+En los dos casos los servicios se pagan solo con el saldo en Walvo: no hay pago con tarjeta al contratar, y la base rechaza cualquier otro medio. El saldo es real dentro de la base: se recarga por transferencia (la confirma un administrador) o con Webpay de Transbank, que por ahora corre en su ambiente de prueba (ver «Saldo en Walvo y recargas»).
 
 ## Qué se puede probar
 
-- **Cliente:** buscar por categoría y comuna, ver la ficha del servicio y del prestador (nombre, RUT, sello), elegir día y hora en el calendario del prestador (los días y horas tomados se ven ocupados), contratar, pagar con su saldo en Walvo o con tarjeta (simulada), recargar el saldo por transferencia o con Webpay, ver sus movimientos, ver el estado del dinero, el código de confirmación, chatear (se ocultan teléfonos, correos, @usuarios y enlaces a WhatsApp o Telegram), calificar y reclamar la garantía eligiendo el motivo de una lista cerrada (5 por categoría).
+- **Cliente:** buscar por categoría y comuna, ver la ficha del servicio y del prestador (nombre, RUT, sello), elegir día y hora en el calendario del prestador (los días y horas tomados se ven ocupados), contratar, pagar con su saldo en Walvo (el único medio de pago), recargar el saldo por transferencia o con Webpay, ver sus movimientos, ver el estado del dinero, el código de confirmación, chatear (se ocultan teléfonos, correos, @usuarios y enlaces a WhatsApp o Telegram), calificar y reclamar la garantía eligiendo el motivo de una lista cerrada (5 por categoría).
 - **Empresa prestadora:** aceptar o rechazar solicitudes, asignar técnicos, marcar la llegada, ingresar el código del cliente, ver cobros (comisión, retención y liquidación) y marcar en un calendario los días y horarios en que atiende cada servicio.
 - **Administrador:** métricas, aprobación de postulaciones (con los documentos subidos), mediación de disputas (si el prestador no soluciona un reclamo, la retención se abona al saldo del cliente), confirmación de transferencias para recargar saldo, mensajes marcados y plazos vencidos.
 
@@ -79,12 +79,13 @@ Las migraciones:
 7. `20261213180000_postulacion_por_formulario.sql`: postulación de prestadores por formulario (ver arriba).
 8. `20261213190000_motivos_garantia.sql`: motivos del reclamo de garantía (ver abajo).
 9. `20261213200000_garantia_7_dias_y_saldo.sql`: garantía de 7 días, saldo en Walvo, pago con saldo y recargas (ver abajo).
+10. `20261213210000_pago_solo_con_saldo.sql`: los servicios se pagan solo con el saldo en Walvo; `contratar()` rechaza tarjeta de crédito y de débito.
 
 ### Saldo en Walvo y recargas
 
 - **Garantía de 7 días** desde que el prestador ingresa el código (`DIAS_GARANTIA` en `js/reglas.js`, `confirmar_codigo` en la base y sección 11 de los términos; `node --test` revisa que calcen). Las garantías que ya estaban vigentes al aplicar la migración conservan su fecha de término de 14 días.
 - **Saldo:** cada cliente tiene un saldo, llevado como lista de movimientos (`movimientos_saldo`) con el saldo que dejó cada uno; nunca baja de cero. Solo se lee desde la API; todo cambio pasa por funciones de la base.
-- **Pagar con saldo:** el medio «Dinero en cuenta» descuenta el precio del saldo en `contratar`. Si el servicio se cancela, se rechaza o vence sin aceptar, vuelve al saldo (con la cancelación tardía vuelve la mitad). Los pagos «Dinero en cuenta» anteriores a la migración no descontaron saldo, así que no abonan nada si se devuelven.
+- **Pagar con saldo:** es el único medio para pagar un servicio. `contratar` descuenta el precio del saldo y rechaza tarjeta de crédito o de débito, aunque llegue por la API (migración `20261213210000`); la app muestra solo el saldo y, si no alcanza, el enlace para recargar. Los pagos con tarjeta anteriores quedan como historial y, si se cancelan, se devuelven por la pasarela como antes. Si el servicio se cancela, se rechaza o vence sin aceptar, vuelve al saldo (con la cancelación tardía vuelve la mitad). Los pagos «Dinero en cuenta» anteriores a la migración no descontaron saldo, así que no abonan nada si se devuelven.
 - **Reclamo sin solución:** al resolver un reclamo con «El prestador no lo solucionó», la retención se abona al saldo de quien reclamó (términos 11.5 b). «Devolver todo» devuelve al saldo si se pagó con saldo.
 - **Recarga por transferencia:** el cliente ve los datos de la cuenta de Walvo y avisa el monto y el titular (`solicitar_recarga_transferencia`). Un administrador la confirma en Recargas cuando ve el dinero (`revisar_recarga`). Los datos bancarios están en `CUENTA_WALVO` en `js/app.js`, entre corchetes hasta tener los reales.
 - **Recarga con Webpay:** la Edge Function `recarga-webpay` crea la transacción en Webpay Plus (API REST v1.2), el navegador lleva a la persona a Webpay y Transbank la devuelve a la misma función, que confirma el pago y abona el saldo solo si Transbank lo autorizó por el mismo monto. Volver a cargar la página de vuelta no abona dos veces. En el ambiente de prueba se paga con las tarjetas de prueba de Transbank.

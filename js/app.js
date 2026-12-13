@@ -152,7 +152,7 @@ function pintarNav(ruta) {
 function pintarCuenta() {
   const nube = enNube();
   $('#modo-datos').textContent = nube
-    ? 'Prototipo conectado a Supabase. Los pagos con tarjeta son simulados y Webpay usa el ambiente de prueba de Transbank mientras no tenga llaves reales.'
+    ? 'Prototipo conectado a Supabase. Los servicios se pagan con el saldo en Walvo, y la recarga con Webpay usa el ambiente de prueba de Transbank mientras no tenga llaves reales.'
     : 'Prototipo de demostración con datos ficticios guardados en este navegador. No se hacen pagos reales.';
   $('[data-action="reiniciar"]').hidden = nube;
   $('#cuenta').innerHTML = !nube ? ''
@@ -1014,14 +1014,11 @@ function abrirPago(datos) {
     <div class="modal-head"><h2 style="margin:0">Pagar servicio</h2><button type="button" class="icon-btn" data-action="cerrar-modal" aria-label="Cerrar">${ico('x')}</button></div>
     <dl class="kv" style="margin-bottom:18px"><dt>Servicio</dt><dd>${esc(s.nombre)}</dd><dt>Prestador</dt><dd>${esc(p.nombre)}</dd>
       <dt>Cuándo</dt><dd>${fFecha(datos.fecha)} a las ${datos.hora}</dd><dt>Dónde</dt><dd>${esc(datos.direccion)}, ${esc(datos.comuna)}</dd></dl>
-    <fieldset style="border:0;padding:0;margin:0"><legend class="field-label">Medio de pago</legend>
-      <label class="pay-opt${alcanza ? '' : ' off'}"><input type="radio" name="metodo" value="${REGLAS.PAGO_CON_SALDO}"${alcanza ? ' checked' : ' disabled'}>
-        <span>Saldo en Walvo <span class="muted small">Tienes ${fmt(BILLETERA.saldo)}</span></span></label>
-      ${alcanza ? '' : `<p class="small" style="margin:-2px 0 10px">Tu saldo no alcanza. <a href="#/saldo" data-action="ir-saldo">Recarga tu saldo</a> por transferencia o con Webpay.</p>`}
-      ${['Tarjeta de crédito', 'Tarjeta de débito'].map((x, i) => `<label class="pay-opt"><input type="radio" name="metodo" value="${x}"${!alcanza && i === 0 ? ' checked' : ''}> ${x} <span class="muted small">(simulada)</span></label>`).join('')}
-    </fieldset>
-    <div class="note" style="margin:14px 0 18px;display:flex;gap:10px">${ico('lock')}<span>Con saldo, el monto se descuenta de tu saldo en Walvo. Si el servicio se cancela o no se acepta, vuelve a tu saldo. En cualquier caso tu dinero queda en custodia hasta que entregues tu código.</span></div>
-    <button class="btn primary block">Pagar ${fmt(s.precio)}</button>
+    <input type="hidden" name="metodo" value="${REGLAS.PAGO_CON_SALDO}">
+    <div class="saldo-mini" style="margin-bottom:12px"><span>Pagas con tu saldo en Walvo</span><strong>${fmt(BILLETERA.saldo)}</strong></div>
+    ${alcanza ? '' : `<p class="small" style="margin:0 0 10px">Tu saldo no alcanza para este servicio: te faltan ${fmt(s.precio - BILLETERA.saldo)}. <a href="#/saldo" data-action="ir-saldo">Recarga tu saldo</a> por transferencia o con Webpay.</p>`}
+    <div class="note" style="margin:14px 0 18px;display:flex;gap:10px">${ico('lock')}<span>El monto se descuenta de tu saldo en Walvo y queda en custodia hasta que entregues tu código. Si el servicio se cancela o no se acepta, vuelve a tu saldo.</span></div>
+    <button class="btn primary block"${alcanza ? '' : ' disabled'}>Pagar ${fmt(s.precio)} con saldo</button>
   </form>`;
   abrirPago.datos = datos;
   m.showModal();
@@ -1225,7 +1222,7 @@ const FORMULARIOS = {
     return NADA;
   },
   async pagar(f, d) {
-    const id = await Datos.contratar({ ...abrirPago.datos, metodo: d.metodo });
+    const id = await Datos.contratar({ ...abrirPago.datos, metodo: REGLAS.PAGO_CON_SALDO });
     $('#modal').close();
     toast('Pago recibido. Tu dinero queda en custodia.');
     await Datos.recargar();

@@ -133,7 +133,7 @@ En estos términos, "Walvo", "nosotros" y "la plataforma" se refieren a esa soci
 
 ## 9. Pago y custodia del dinero
 
-9.1. **Medios de pago.** El cliente paga dentro de Walvo con su saldo disponible en Walvo, con tarjeta de crédito o con tarjeta de débito. Para pagar con saldo, el saldo debe alcanzar para el precio total; el cliente puede recargarlo antes (sección 16.4). Los datos de las tarjetas los procesa la pasarela de pago **[NOMBRE DE LA PASARELA]**; Walvo no los ve ni los guarda.
+9.1. **Medio de pago.** El cliente paga los servicios solo con su saldo disponible en Walvo. Walvo no recibe el pago de un servicio con tarjeta de crédito ni con tarjeta de débito. El saldo debe alcanzar para el precio total; si no alcanza, el cliente lo recarga antes por transferencia o con Webpay (sección 16.4).
 
 9.2. **Custodia.** El pago queda en custodia de Walvo. No se le paga al prestador hasta que el servicio se confirme con el código del cliente.
 
@@ -156,7 +156,7 @@ En estos términos, "Walvo", "nosotros" y "la plataforma" se refieren a esa soci
 
 10.3. **Derecho a retracto.** La ley permite al consumidor retractarse de un contrato de servicios celebrado por medios electrónicos dentro de 10 días desde la contratación y antes de la prestación, salvo que el proveedor lo haya excluido expresamente (artículo 3 bis, letra b, de la Ley 19.496). **Walvo excluye el derecho a retracto en la contratación de servicios** y, en su lugar, aplica la política de cancelación de la sección 10.1, que permite cancelar sin costo hasta que el prestador acepta o hasta 24 horas antes del servicio. Walvo informa esta exclusión de forma destacada antes de que el cliente contrate y pague. **[VER ANEXO B, PUNTO 3]**
 
-10.4. **Plazo de las devoluciones.** Walvo ordena la devolución a la pasarela de pago, al mismo medio con que se pagó, dentro de **[PLAZO]** días hábiles. El tiempo en que el dinero aparece en la cuenta o tarjeta depende del banco o emisor. Si se pagó con saldo disponible, la devolución vuelve al saldo de inmediato.
+10.4. **Plazo de las devoluciones.** Como los servicios se pagan con saldo disponible, la devolución vuelve al saldo del cliente de inmediato. Si un servicio se pagó con tarjeta antes de que Walvo dejara de recibir ese medio, Walvo ordena su devolución a la pasarela de pago, al mismo medio con que se pagó, dentro de **[PLAZO]** días hábiles; el tiempo en que el dinero aparece en la cuenta o tarjeta depende del banco o emisor.
 
 ## 11. Garantía Walvo
 
@@ -289,7 +289,7 @@ La Garantía Walvo es un beneficio adicional y no reemplaza ni limita los derech
 
 16.1. El saldo disponible se forma con las recargas que hace el propio usuario (sección 16.4) y con los montos que Walvo le abona según estos términos, como el abono de la Garantía Walvo (sección 11.5) o una devolución de un pago hecho con saldo (sección 10.4).
 
-16.2. El saldo se puede usar como medio de pago en Walvo ("dinero en cuenta"). **[DEFINIR SI EL SALDO SE PUEDE RETIRAR A UNA CUENTA BANCARIA, SU PLAZO Y SI VENCE. VER ANEXO B, PUNTOS 1, 2 Y 14]**
+16.2. El saldo es el medio de pago de los servicios en Walvo ("dinero en cuenta"), según la sección 9.1. **[DEFINIR SI EL SALDO SE PUEDE RETIRAR A UNA CUENTA BANCARIA, SU PLAZO Y SI VENCE. VER ANEXO B, PUNTOS 1, 2 Y 14]**
 
 16.3. El saldo no genera intereses y no se puede transferir a otra cuenta de Walvo.
 
@@ -405,7 +405,7 @@ Fuentes consultadas el 13 de diciembre de 2026: texto refundido de la Ley 19.496
 11. **Criterios de moderación de reseñas** (14.3) y **plazos de conservación de datos** (18.7).
 12. **Proveedores de datos:** confirmar la lista de empresas que tratan datos por cuenta de Walvo y en qué países (18.4).
 13. **Datos de la empresa:** razón social, RUT, domicilio, representante legal, teléfono, sitio web y pasarela de pago.
-14. **Recargas y Ley 20.950.** Con las recargas (sección 16.4), los usuarios entregan dinero a Walvo por adelantado para pagar después, lo que acerca más el saldo a un medio de pago con provisión de fondos (punto 2). Antes de recibir recargas reales, un abogado debería confirmar si Walvo necesita registrarse o autorizarse ante la Comisión para el Mercado Financiero, o si conviene que el saldo lo administre una entidad autorizada. También faltan los datos de la cuenta bancaria de Walvo, el plazo para confirmar transferencias y el contrato de comercio con Transbank.
+14. **Recargas y Ley 20.950.** Con las recargas (sección 16.4), los usuarios entregan dinero a Walvo por adelantado para pagar después, lo que acerca más el saldo a un medio de pago con provisión de fondos (punto 2). Desde que el saldo es el único medio para pagar los servicios (sección 9.1), todo el dinero de los clientes pasa por él, así que esta revisión pesa más. Antes de recibir recargas reales, un abogado debería confirmar si Walvo necesita registrarse o autorizarse ante la Comisión para el Mercado Financiero, o si conviene que el saldo lo administre una entidad autorizada. También faltan los datos de la cuenta bancaria de Walvo, el plazo para confirmar transferencias y el contrato de comercio con Transbank.
 
 ## Anexo C. Códigos internos de los motivos de garantía
 
