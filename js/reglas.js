@@ -10,7 +10,9 @@ const REGLAS = (() => {
   const RECARGA_MIN = 1000;
   const RECARGA_MAX = 1000000;
   const RECARGAS_PENDIENTES_MAX = 3;  // transferencias por confirmar a la vez
-  const PAGO_CON_SALDO = 'Dinero en cuenta';  // texto del medio de pago que descuenta el saldo
+  const PAGO_CON_SALDO = 'Dinero en cuenta';  // único medio de pago de un servicio: descuenta el saldo (contratar() en 20261213210000_pago_solo_con_saldo.sql)
+  // Mismo texto que contratar() cuando llega otro medio de pago.
+  const ERROR_SOLO_SALDO = 'Los servicios se pagan solo con tu saldo en Walvo. Recarga tu saldo por transferencia o con Webpay.';
   const HORAS_PARA_ACEPTAR = 24;
   const OCULTO = '[dato de contacto oculto]';
 
@@ -163,7 +165,7 @@ const REGLAS = (() => {
   const clp = n => '$' + Math.round(n).toLocaleString('es-CL');
   function saldoAlcanza(saldo, monto) { return Number(saldo) >= Number(monto); }
   function errorSaldo(saldo, monto) {
-    return `Tu saldo en Walvo (${clp(saldo)}) no alcanza para pagar ${clp(monto)}. Recarga tu saldo o elige otro medio de pago.`;
+    return `Tu saldo en Walvo (${clp(saldo)}) no alcanza para pagar ${clp(monto)}. Recarga tu saldo para contratar este servicio.`;
   }
   function recargaValida(monto) {
     return Number.isInteger(monto) && monto >= RECARGA_MIN && monto <= RECARGA_MAX;
@@ -179,7 +181,7 @@ const REGLAS = (() => {
     desglose, contieneContacto, ocultarContacto, promedio,
     minutos, hhmm, unirRangos, restarRango, horasDeInicio, cargoCancelacion,
     MOTIVOS_GARANTIA, motivosDe, textoMotivo,
-    RECARGA_MIN, RECARGA_MAX, RECARGAS_PENDIENTES_MAX, PAGO_CON_SALDO,
+    RECARGA_MIN, RECARGA_MAX, RECARGAS_PENDIENTES_MAX, PAGO_CON_SALDO, ERROR_SOLO_SALDO,
     saldoAlcanza, errorSaldo, recargaValida, devolucionAlCancelar };
 })();
 

@@ -132,7 +132,17 @@ test('los límites de recarga son los mismos que en la base', () => {
 test('saldo: alcanza, mensaje cuando no alcanza y devolución al cancelar tarde', () => {
   assert.ok(R.saldoAlcanza(15000, 15000));
   assert.ok(!R.saldoAlcanza(6000, 15000));
-  assert.equal(R.errorSaldo(6000, 15000), 'Tu saldo en Walvo ($6.000) no alcanza para pagar $15.000. Recarga tu saldo o elige otro medio de pago.');
+  assert.equal(R.errorSaldo(6000, 15000), 'Tu saldo en Walvo ($6.000) no alcanza para pagar $15.000. Recarga tu saldo para contratar este servicio.');
   assert.equal(R.devolucionAlCancelar(15000, R.cargoCancelacion(15000, true, 3)), 7500);
   assert.equal(R.devolucionAlCancelar(15000, R.cargoCancelacion(15000, false, 3)), 15000);
+});
+
+test('pago solo con saldo: la app y la base usan el mismo medio y los mismos mensajes', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '20261213210000_pago_solo_con_saldo.sql'), 'utf8');
+  const contratar = sql.slice(sql.indexOf('function contratar('));
+  assert.ok(contratar.includes(`p_medio is distinct from '${R.PAGO_CON_SALDO}'`));
+  assert.ok(contratar.includes(`'${R.ERROR_SOLO_SALDO}'`));
+  assert.ok(!/Tarjeta de (crédito|débito)/.test(contratar), 'contratar() no debe aceptar tarjetas');
+  assert.ok(sql.includes('no alcanza para pagar %. Recarga tu saldo para contratar este servicio.'));
+  assert.ok(!/elige otro medio de pago/.test(sql));
 });

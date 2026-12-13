@@ -231,16 +231,17 @@ const Local = {
     const opcion = opcionesDeHora(servicioId, fecha).find(o => o.hora === hora);
     if (!opcion) throw new Error('Ese horario no está disponible. Elige un día y una hora del calendario del prestador');
     if (!opcion.libre) throw new Error('Esa hora ya está tomada. Elige otra del calendario');
-    const conSaldo = metodo === REGLAS.PAGO_CON_SALDO;
-    if (conSaldo && !REGLAS.saldoAlcanza(saldoLocal(SESION.usuario.id), s.precio)) throw new Error(REGLAS.errorSaldo(saldoLocal(SESION.usuario.id), s.precio));
+    // Igual que contratar() en la base: los servicios se pagan solo con el saldo en Walvo.
+    if ((metodo || REGLAS.PAGO_CON_SALDO) !== REGLAS.PAGO_CON_SALDO) throw new Error(REGLAS.ERROR_SOLO_SALDO);
+    if (!REGLAS.saldoAlcanza(saldoLocal(SESION.usuario.id), s.precio)) throw new Error(REGLAS.errorSaldo(saldoLocal(SESION.usuario.id), s.precio));
     const id = 'R-' + (S.seq++);
     const r = {
       id, numero: id, clienteId: SESION.usuario.id, clienteNombre: SESION.usuario.nombre, servicioId, prestadorId: s.prestadorId,
-      tecnico: null, comuna, direccion, fecha, hora, nota, monto: s.precio, metodo, estado: 'Pagado',
+      tecnico: null, comuna, direccion, fecha, hora, nota, monto: s.precio, metodo: REGLAS.PAGO_CON_SALDO, estado: 'Pagado',
       codigo: String(Math.floor(1000 + Math.random() * 9000)), calificado: false, historial: [], mensajes: [],
     };
-    if (conSaldo) moverSaldoLocal(r.clienteId, 'pago_servicio', -s.precio, { solicitudId: id, nota: `Pago del pedido ${id}: ${s.nombre}` });
-    setEstado(r, 'Pagado', `Pago de ${clp.format(s.precio)} guardado en custodia${conSaldo ? ', descontado del saldo en Walvo' : ''}.`);
+    moverSaldoLocal(r.clienteId, 'pago_servicio', -s.precio, { solicitudId: id, nota: `Pago del pedido ${id}: ${s.nombre}` });
+    setEstado(r, 'Pagado', `Pago de ${clp.format(s.precio)} guardado en custodia, descontado del saldo en Walvo.`);
     S.reservas.push(r);
     return id;
   },
@@ -569,7 +570,7 @@ const Nube = {
 
   async contratar({ servicioId, comuna, direccion, fecha, hora, nota, metodo }) {
     return this.rpc('contratar', { p_servicio: servicioId, p_comuna: COMUNA_ID[comuna], p_direccion: direccion, p_fecha: fecha,
-      p_hora: hora, p_indicaciones: nota || null, p_medio: metodo });
+      p_hora: hora, p_indicaciones: nota || null, p_medio: metodo || REGLAS.PAGO_CON_SALDO });
   },
   aceptar(r, tecnicoId) { return this.rpc('aceptar_solicitud', { p_id: r.id, p_tecnico: tecnicoId || null }); },
   rechazar(r) { return this.rpc('rechazar_solicitud', { p_id: r.id }); },
