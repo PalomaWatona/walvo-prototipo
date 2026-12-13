@@ -133,7 +133,7 @@ En estos términos, "Walvo", "nosotros" y "la plataforma" se refieren a esa soci
 
 ## 9. Pago y custodia del dinero
 
-9.1. **Medios de pago.** El cliente paga dentro de Walvo con tarjeta de crédito, tarjeta de débito o saldo disponible en Walvo. Los datos de las tarjetas los procesa la pasarela de pago **[NOMBRE DE LA PASARELA]**; Walvo no los ve ni los guarda.
+9.1. **Medios de pago.** El cliente paga dentro de Walvo con su saldo disponible en Walvo, con tarjeta de crédito o con tarjeta de débito. Para pagar con saldo, el saldo debe alcanzar para el precio total; el cliente puede recargarlo antes (sección 16.4). Los datos de las tarjetas los procesa la pasarela de pago **[NOMBRE DE LA PASARELA]**; Walvo no los ve ni los guarda.
 
 9.2. **Custodia.** El pago queda en custodia de Walvo. No se le paga al prestador hasta que el servicio se confirme con el código del cliente.
 
@@ -287,11 +287,17 @@ La Garantía Walvo es un beneficio adicional y no reemplaza ni limita los derech
 
 ## 16. Saldo disponible en Walvo
 
-16.1. El saldo disponible se forma con los montos que Walvo abona a un usuario según estos términos, como el abono de la Garantía Walvo (sección 11.5) o una devolución de un pago hecho con saldo (sección 10.4).
+16.1. El saldo disponible se forma con las recargas que hace el propio usuario (sección 16.4) y con los montos que Walvo le abona según estos términos, como el abono de la Garantía Walvo (sección 11.5) o una devolución de un pago hecho con saldo (sección 10.4).
 
-16.2. El saldo se puede usar como medio de pago en Walvo ("dinero en cuenta"). **[DEFINIR SI EL SALDO SE PUEDE RETIRAR A UNA CUENTA BANCARIA, SU PLAZO Y SI VENCE. VER ANEXO B, PUNTOS 1 Y 2]**
+16.2. El saldo se puede usar como medio de pago en Walvo ("dinero en cuenta"). **[DEFINIR SI EL SALDO SE PUEDE RETIRAR A UNA CUENTA BANCARIA, SU PLAZO Y SI VENCE. VER ANEXO B, PUNTOS 1, 2 Y 14]**
 
 16.3. El saldo no genera intereses y no se puede transferir a otra cuenta de Walvo.
+
+16.4. **Recargas.** El usuario puede cargar dinero a su saldo de dos formas, por montos de $1.000 a $1.000.000 cada vez:
+
+a) **Transferencia bancaria** a la cuenta de Walvo **[BANCO, TIPO Y NÚMERO DE CUENTA, TITULAR Y RUT]**. El usuario avisa en la plataforma el monto y el nombre del titular de la cuenta desde la que transfiere. Walvo abona el saldo cuando confirma que el dinero llegó, dentro de **[PLAZO]** días hábiles. Si la transferencia no llega o no coincide con lo avisado, la recarga se rechaza y no se abona nada.
+
+b) **Webpay Plus de Transbank**, con tarjeta de débito, crédito o prepago. El saldo se abona cuando Transbank aprueba el pago. Si el pago se anula, se rechaza o se acaba el tiempo para pagar, no se abona nada.
 
 ## 17. Responsabilidad
 
@@ -391,14 +397,15 @@ Fuentes consultadas el 13 de diciembre de 2026: texto refundido de la Ley 19.496
 3. **Exclusión del retracto.** Para que la exclusión de la sección 10.3 sea válida, la plataforma debe mostrarla de forma destacada antes de que el cliente contrate y pague. Hoy la pantalla de pago no la muestra.
 4. **Confirmación escrita.** La plataforma todavía no envía al cliente un correo de confirmación con copia de estos términos al contratar (sección 2.3). Sin ese correo, el plazo de retracto se extiende a 90 días si no se excluyó.
 5. **Aceptación de los términos.** Hoy solo el formulario de postulación de prestadores tiene una casilla de aceptación. Falta en el registro de clientes y al contratar.
-6. **Garantía de 7 días.** El código actual aplica una garantía de 14 días. Hay que alinearlo con estos términos.
-7. **Destino del abono de garantía.** El código actual devuelve la retención al medio de pago del cliente y no tiene un saldo a favor que se pueda abonar. Hay que crearlo.
+6. **Garantía de 7 días.** Resuelto: la plataforma aplica 7 días a las garantías que empiezan desde el cambio. Las que ya estaban vigentes conservan los 14 días con que empezaron.
+7. **Destino del abono de garantía.** Resuelto: la plataforma tiene un saldo disponible en Walvo, abona ahí la retención cuando el prestador no soluciona el reclamo y devuelve ahí los pagos hechos con saldo.
 8. **Plazos por completar:** corrección del prestador (11.5 a), resolución de reclamos (11.5 c), devoluciones (10.4), respuesta a consultas (22.1) y aviso de cambios (21.1).
 9. **Cancelación del prestador después de aceptar.** La plataforma no tiene hoy esa opción. La sección 10.2 propone devolver todo al cliente.
 10. **Edad mínima** para crear una cuenta (5.2): la plataforma no la verifica hoy.
 11. **Criterios de moderación de reseñas** (14.3) y **plazos de conservación de datos** (18.7).
 12. **Proveedores de datos:** confirmar la lista de empresas que tratan datos por cuenta de Walvo y en qué países (18.4).
 13. **Datos de la empresa:** razón social, RUT, domicilio, representante legal, correo de contacto, correo de privacidad, teléfono, sitio web y pasarela de pago.
+14. **Recargas y Ley 20.950.** Con las recargas (sección 16.4), los usuarios entregan dinero a Walvo por adelantado para pagar después, lo que acerca más el saldo a un medio de pago con provisión de fondos (punto 2). Antes de recibir recargas reales, un abogado debería confirmar si Walvo necesita registrarse o autorizarse ante la Comisión para el Mercado Financiero, o si conviene que el saldo lo administre una entidad autorizada. También faltan los datos de la cuenta bancaria de Walvo, el plazo para confirmar transferencias y el contrato de comercio con Transbank.
 
 ## Anexo C. Códigos internos de los motivos de garantía
 

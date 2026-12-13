@@ -24,7 +24,12 @@ const CLAVE_ROL = PORTAL === 'prestador' ? 'walvo-rol-prestador' : 'walvo-rol';
 // Es el mismo correo para los dos; se elige al iniciar sesión. null en modo local.
 // prestadorId: el prestador que administra (independiente o empresa). tecnicoDe: la empresa donde trabaja como técnico.
 const SESION = { modo: 'local', usuario: null, perfil: null, esAdmin: false, prestadorId: null, tecnicoDe: null, documentos: [], roles: ['cliente'] };
-let S = { rol: 'cliente', reservas: [], postulaciones: [], resenas: [], seq: 1013, serviciosNuevos: [], pausados: [], horarios: {} };
+let S = { rol: 'cliente', reservas: [], postulaciones: [], resenas: [], seq: 1013, serviciosNuevos: [], pausados: [], horarios: {},
+  movimientos: [], recargas: [] };
+// Saldo en Walvo de la persona que entró: { saldo, movimientos, recargas }, lo más nuevo primero.
+// RECARGAS_POR_REVISAR: transferencias avisadas que un administrador debe confirmar.
+const BILLETERA = { saldo: 0, movimientos: [], recargas: [] };
+const RECARGAS_POR_REVISAR = [];
 
 // Calendario de cada servicio. HORARIOS: { servicioId: { 'AAAA-MM-DD': [['09:00', '13:00'], …] } }, de hoy en adelante.
 // OCUPADAS: { servicioId: [{ fecha, desde, hasta }] } con desde y hasta en minutos del día: horas con una reserva activa.
@@ -77,7 +82,17 @@ function setEstado(r, estado, nota) {
 function estadoInicialLocal() {
   const reservas = reservasSeed();
   return { rol: 'cliente', reservas, postulaciones: postulacionesSeed(), resenas: RESENAS_SEED.slice(), seq: 1013,
-    serviciosNuevos: [], pausados: [], horarios: horariosSeed(reservas) };
+    serviciosNuevos: [], pausados: [], horarios: horariosSeed(reservas), ...saldoSeed() };
+}
+// Saldo de ejemplo: Camila recargó $30.000 por transferencia hace 3 días.
+function saldoSeed() {
+  const fecha = momentoHace(3);
+  return {
+    recargas: [{ id: 'RC-1', usuarioId: CLIENTE_ACTUAL.id, medio: 'transferencia', monto: 30000, estado: 'aprobada',
+      referencia: CLIENTE_ACTUAL.nombre, fecha, detalle: null }],
+    movimientos: [{ id: 1, usuarioId: CLIENTE_ACTUAL.id, tipo: 'recarga', monto: 30000, saldoDespues: 30000, recargaId: 'RC-1',
+      solicitudId: null, nota: 'Recarga por transferencia', fecha }],
+  };
 }
 // Horarios de ejemplo para las próximas 4 semanas (lo mismo que carga el seed de Supabase).
 function horariosSeed(reservas) {
@@ -132,6 +147,33 @@ function confirmarLocal(r) {
   r.garantiaVence = diasDesdeHoy(REGLAS.DIAS_GARANTIA);
 }
 
+/* Saldo en modo local: mismas reglas que _mover_saldo() y _devolver_al_saldo() en la migración del saldo. */
+const saldoLocal = uid => S.movimientos.filter(m => m.usuarioId === uid).at(-1)?.saldoDespues ?? 0;
+function moverSaldoLocal(uid, tipo, monto, { solicitudId = null, recargaId = null, nota = null } = {}) {
+  const saldo = saldoLocal(uid);
+  if (saldo + monto < 0) throw new Error(REGLAS.errorSaldo(saldo, -monto));
+  if (solicitudId && S.movimientos.some(m => m.solicitudId === solicitudId && m.tipo === tipo)) return;
+  S.movimientos.push({ id: S.movimientos.length + 1, usuarioId: uid, tipo, monto, saldoDespues: saldo + monto, solicitudId, recargaId,
+    nota, fecha: new Date().toISOString() });
+}
+const pagadoConSaldoLocal = r => S.movimientos.some(m => m.solicitudId === r.id && m.tipo === 'pago_servicio');
+// Devuelve al saldo solo lo que se pagó con saldo. Responde si lo hizo, para escribir la nota correcta.
+function devolverAlSaldoLocal(r, monto, nota) {
+  if (!pagadoConSaldoLocal(r) || monto <= 0) return false;
+  moverSaldoLocal(r.clienteId, 'devolucion', monto, { solicitudId: r.id, nota });
+  return true;
+}
+const aQuien = (r, monto, nota) => devolverAlSaldoLocal(r, monto, nota) ? 'al saldo en Walvo del cliente' : 'al cliente';
+function armarBilleteraLocal() {
+  const uid = SESION.usuario?.id;
+  BILLETERA.saldo = saldoLocal(uid);
+  reemplazar(BILLETERA.movimientos, S.movimientos.filter(m => m.usuarioId === uid).slice().reverse());
+  reemplazar(BILLETERA.recargas, S.recargas.filter(x => x.usuarioId === uid).slice().reverse());
+  reemplazar(RECARGAS_POR_REVISAR, S.recargas.filter(x => x.medio === 'transferencia' && x.estado === 'pendiente')
+    .map(x => ({ ...x, usuarioNombre: x.usuarioId === CLIENTE_ACTUAL.id ? CLIENTE_ACTUAL.nombre : 'Cliente' })));
+  for (const r of S.reservas) r.pagoConSaldo = pagadoConSaldoLocal(r);
+}
+
 const Local = {
   async iniciar() {
     try {
@@ -139,6 +181,7 @@ const Local = {
       S = s && Array.isArray(s.reservas) ? s : estadoInicialLocal();
     } catch (e) { S = estadoInicialLocal(); }
     S.horarios ??= horariosSeed(S.reservas);   // datos guardados antes de que existiera el calendario
+    if (!S.movimientos || !S.recargas) Object.assign(S, saldoSeed());   // datos guardados antes de que existiera el saldo
     Object.assign(SESION, { modo: 'local', usuario: { id: CLIENTE_ACTUAL.id, nombre: CLIENTE_ACTUAL.nombre }, esAdmin: true,
       prestadorId: PRESTADOR_ACTUAL, accesoPrestador: true, roles: ['cliente', 'prestador', 'admin'] });
     if (PORTAL === 'prestador' && S.rol === 'cliente') S.rol = 'prestador';
@@ -152,8 +195,9 @@ const Local = {
     armarCatalogoLocal();
     recalcularLocal();
     armarCalendarioLocal();
+    armarBilleteraLocal();
   },
-  async recargar() { recalcularLocal(); armarCalendarioLocal(); guardar(); },
+  async recargar() { recalcularLocal(); armarCalendarioLocal(); armarBilleteraLocal(); guardar(); },
   async reiniciar() {
     const rol = S.rol; S = estadoInicialLocal(); S.rol = rol;
     for (const r of S.reservas) r.numero = r.id;
@@ -187,24 +231,30 @@ const Local = {
     const opcion = opcionesDeHora(servicioId, fecha).find(o => o.hora === hora);
     if (!opcion) throw new Error('Ese horario no está disponible. Elige un día y una hora del calendario del prestador');
     if (!opcion.libre) throw new Error('Esa hora ya está tomada. Elige otra del calendario');
+    const conSaldo = metodo === REGLAS.PAGO_CON_SALDO;
+    if (conSaldo && !REGLAS.saldoAlcanza(saldoLocal(SESION.usuario.id), s.precio)) throw new Error(REGLAS.errorSaldo(saldoLocal(SESION.usuario.id), s.precio));
     const id = 'R-' + (S.seq++);
     const r = {
       id, numero: id, clienteId: SESION.usuario.id, clienteNombre: SESION.usuario.nombre, servicioId, prestadorId: s.prestadorId,
       tecnico: null, comuna, direccion, fecha, hora, nota, monto: s.precio, metodo, estado: 'Pagado',
       codigo: String(Math.floor(1000 + Math.random() * 9000)), calificado: false, historial: [], mensajes: [],
     };
-    setEstado(r, 'Pagado', `Pago de ${clp.format(s.precio)} guardado en custodia.`);
+    if (conSaldo) moverSaldoLocal(r.clienteId, 'pago_servicio', -s.precio, { solicitudId: id, nota: `Pago del pedido ${id}: ${s.nombre}` });
+    setEstado(r, 'Pagado', `Pago de ${clp.format(s.precio)} guardado en custodia${conSaldo ? ', descontado del saldo en Walvo' : ''}.`);
     S.reservas.push(r);
     return id;
   },
   async aceptar(r, tecnico) { r.tecnico = tecnico; setEstado(r, 'Aceptado', `Técnico asignado: ${tecnico}.`); },
-  async rechazar(r) { setEstado(r, 'Rechazado', 'Se devolvió el pago completo al cliente.'); },
+  async rechazar(r) {
+    setEstado(r, 'Rechazado', `Se devolvió el pago completo ${aQuien(r, r.monto, `Devolución del pedido ${r.numero}: el prestador lo rechazó`)}.`);
+  },
   async cancelar(r) {
     const cargo = REGLAS.cargoCancelacion(r.monto, r.estado === 'Aceptado', (inicioReserva(r) - Date.now()) / 3600e3);
-    if (!cargo) { setEstado(r, 'Cancelado', 'Se devolvió el pago completo al cliente.'); return; }
+    if (!cargo) { setEstado(r, 'Cancelado', `Se devolvió el pago completo ${aQuien(r, r.monto, `Devolución del pedido ${r.numero}: cancelado`)}.`); return; }
     if (inicioReserva(r) <= Date.now()) throw new Error('La hora del servicio ya pasó. Si hubo un problema, escríbele a Walvo');
     r.cargoCancelacion = cargo;
-    setEstado(r, 'Cancelado', `Cancelación con menos de 24 horas de anticipación: se devolvieron ${clp.format(r.monto - cargo)} al cliente y se cobró ${clp.format(cargo)} por cancelación tardía.`);
+    const vuelve = REGLAS.devolucionAlCancelar(r.monto, cargo);
+    setEstado(r, 'Cancelado', `Cancelación con menos de 24 horas de anticipación: se devolvieron ${clp.format(vuelve)} ${aQuien(r, vuelve, `Devolución del pedido ${r.numero}: cancelado con cargo`)} y se cobró ${clp.format(cargo)} por cancelación tardía.`);
   },
   async llegada(r) { setEstado(r, 'En curso'); },
   async confirmarCodigo(r, codigo) { if (codigo !== r.codigo) return false; confirmarLocal(r); return true; },
@@ -219,11 +269,13 @@ const Local = {
       r.resolucion = 'El mismo prestador repite el servicio sin cobrar mano de obra.';
       setEstado(r, 'Garantía vigente', r.resolucion);
     } else if (res === 'parcial') {
-      r.resolucion = `Se devolvió la garantía retenida (${clp.format(d.retencion)}) al cliente.`;
+      // Términos 11.5 b: si el prestador no soluciona el problema, la retención se abona al saldo del cliente.
+      moverSaldoLocal(r.clienteId, 'abono_garantia', d.retencion, { solicitudId: r.id, nota: `Garantía Walvo del pedido ${r.numero}` });
+      r.resolucion = `El prestador no solucionó el problema: se abonaron ${clp.format(d.retencion)} de la garantía al saldo en Walvo del cliente.`;
       r.reembolso = d.retencion;
       setEstado(r, 'Cerrado', r.resolucion);
     } else {
-      r.resolucion = 'Se devolvió todo al cliente y se descuenta al prestador.';
+      r.resolucion = `Se devolvió todo ${aQuien(r, r.monto, `Devolución del pedido ${r.numero}: reclamo de garantía`)} y se descuenta al prestador.`;
       setEstado(r, 'Reembolsado', r.resolucion);
     }
   },
@@ -265,7 +317,7 @@ const Local = {
     const ahora = Date.now();
     for (const r of S.reservas) {
       if (r.estado === 'Pagado' && ahora - new Date(r.historial[0].fecha).getTime() > REGLAS.HORAS_PARA_ACEPTAR * 3600e3) {
-        setEstado(r, 'Vencido', 'Nadie aceptó en 24 horas: se devolvió el pago completo al cliente.'); vencidas++;
+        setEstado(r, 'Vencido', `Nadie aceptó en 24 horas: se devolvió el pago completo ${aQuien(r, r.monto, `Devolución del pedido ${r.numero}: nadie lo aceptó`)}.`); vencidas++;
       } else if (r.estado === 'Garantía vigente' && r.garantiaVence && r.garantiaVence < diasDesdeHoy(0)) {
         setEstado(r, 'Cerrado', 'Sin reclamos: la garantía retenida se pagó al prestador.'); cerradas++;
       }
@@ -276,10 +328,43 @@ const Local = {
   async simular(accion, r) {
     const p = PRESTADORES.find(x => x.id === r.prestadorId);
     if (accion === 'sim-aceptar') { r.tecnico = (p.tecnicos || [p.nombre])[0]; setEstado(r, 'Aceptado', `Técnico asignado: ${r.tecnico}.`); return 'El prestador aceptó tu solicitud'; }
-    if (accion === 'sim-vencer') { setEstado(r, 'Vencido', 'Nadie aceptó en 24 horas: se devolvió el pago completo al cliente.'); return 'Pasaron 24 horas sin respuesta. Te devolvimos el pago completo.'; }
+    if (accion === 'sim-vencer') {
+      const donde = aQuien(r, r.monto, `Devolución del pedido ${r.numero}: nadie lo aceptó`);
+      setEstado(r, 'Vencido', `Nadie aceptó en 24 horas: se devolvió el pago completo ${donde}.`);
+      return `Pasaron 24 horas sin respuesta. Te devolvimos el pago completo${donde.includes('saldo') ? ' a tu saldo en Walvo' : ''}.`;
+    }
     if (accion === 'sim-iniciar') { setEstado(r, 'En curso'); return 'El prestador llegó'; }
     if (accion === 'sim-codigo') { confirmarLocal(r); return 'Servicio confirmado. Se liberó el pago al prestador.'; }
     if (accion === 'sim-fin') { setEstado(r, 'Cerrado', 'Sin reclamos: la garantía retenida se pagó al prestador.'); return 'Terminó la garantía sin reclamos'; }
+  },
+
+  // Recargas del saldo. En este modo no hay banco ni Transbank: la transferencia espera la confirmación del
+  // administrador (que en el prototipo eres tú) y Webpay se simula aprobado.
+  async avisarTransferencia(monto, referencia) {
+    if (!REGLAS.recargaValida(monto)) throw new Error(`La recarga debe ser de ${clp.format(REGLAS.RECARGA_MIN)} a ${clp.format(REGLAS.RECARGA_MAX)}`);
+    if (!String(referencia || '').trim()) throw new Error('Escribe el nombre del titular de la cuenta desde la que transfieres, para identificar tu transferencia');
+    const uid = SESION.usuario.id;
+    if (S.recargas.filter(x => x.usuarioId === uid && x.medio === 'transferencia' && x.estado === 'pendiente').length >= REGLAS.RECARGAS_PENDIENTES_MAX) {
+      throw new Error('Ya tienes 3 transferencias por confirmar. Espera a que las revisemos antes de avisar otra');
+    }
+    S.recargas.push({ id: 'RC-' + (S.seq++), usuarioId: uid, medio: 'transferencia', monto, estado: 'pendiente',
+      referencia: String(referencia).trim().slice(0, 200), fecha: new Date().toISOString(), detalle: null });
+  },
+  async revisarRecarga(id, aprobar, nota) {
+    const x = S.recargas.find(y => y.id === id);
+    if (!x || x.medio !== 'transferencia') throw new Error('No encontramos esa transferencia');
+    if (x.estado !== 'pendiente') throw new Error('Esta transferencia ya fue revisada');
+    x.estado = aprobar ? 'aprobada' : 'rechazada';
+    x.detalle = (nota || '').trim() || null;
+    if (aprobar) moverSaldoLocal(x.usuarioId, 'recarga', x.monto, { recargaId: x.id, nota: 'Recarga por transferencia' });
+  },
+  async recargarWebpay(monto) {
+    if (!REGLAS.recargaValida(monto)) throw new Error(`La recarga debe ser de ${clp.format(REGLAS.RECARGA_MIN)} a ${clp.format(REGLAS.RECARGA_MAX)}`);
+    const id = 'RC-' + (S.seq++);
+    S.recargas.push({ id, usuarioId: SESION.usuario.id, medio: 'webpay', monto, estado: 'aprobada', referencia: null,
+      fecha: new Date().toISOString(), detalle: 'Pago simulado: en este modo no se abre Webpay.' });
+    moverSaldoLocal(SESION.usuario.id, 'recarga', monto, { recargaId: id, nota: 'Recarga con Webpay (simulada)' });
+    return { simulado: true };
   },
 };
 
@@ -379,12 +464,14 @@ const Nube = {
     })));
     S.resenas = res.map(r => ({ prestadorId: r.prestador_id, autor: r.autor, puntaje: r.puntaje, comentario: r.comentario, fecha: r.creado_en }));
     S.reservas = []; S.postulaciones = [];
+    Object.assign(BILLETERA, { saldo: 0 }); reemplazar(BILLETERA.movimientos, []); reemplazar(BILLETERA.recargas, []);
+    reemplazar(RECARGAS_POR_REVISAR, []);
     if (!SESION.usuario) return;
 
     const [sols, nombres, equipo, docs] = await Promise.all([
       this.q(sb.from('solicitudes').select(`id, numero, cliente_id, servicio_id, prestador_id, tecnico_id, comuna_id, direccion,
         indicaciones, inicio_programado, estado, precio_clp, acepta_antes_de, creado_en, cargo_cancelacion_clp,
-        pagos (medio, estado, comision_clp, retencion_clp),
+        pagos (medio, proveedor, estado, comision_clp, retencion_clp),
         garantias (vence_en, estado, resolucion, monto_retenido),
         solicitud_eventos (n, a_estado, nota, creado_en),
         mensajes (n, emisor_id, texto, contiene_contacto, creado_en),
@@ -409,6 +496,7 @@ const Nube = {
     }
 
     S.reservas = sols.map(s => this.aReserva(s, comunaDe));
+    await this.cargarBilletera();
     if (SESION.esAdmin) {
       // Postulaciones que llegaron por el formulario (las nuevas) y prestadores que postularon antes desde su cuenta.
       const forms = await this.q(sb.from('postulaciones').select('*').order('creado_en', { ascending: false }).limit(100));
@@ -434,6 +522,27 @@ const Nube = {
     }
   },
 
+  // Saldo, movimientos y recargas de la persona que entró. El administrador ve además las transferencias por confirmar.
+  async cargarBilletera() {
+    if (PORTAL !== 'cliente') return;
+    const uid = SESION.usuario.id, sb = this.sb;
+    const [movs, recs, pendientes] = await Promise.all([
+      this.q(sb.from('movimientos_saldo').select('id, tipo, monto_clp, saldo_despues, solicitud_id, nota, creado_en')
+        .eq('usuario_id', uid).order('id', { ascending: false }).limit(100)),
+      this.q(sb.from('recargas').select('id, medio, monto_clp, estado, referencia, detalle, creado_en')
+        .eq('usuario_id', uid).order('creado_en', { ascending: false }).limit(50)),
+      SESION.esAdmin ? this.q(sb.from('recargas').select('id, usuario_id, monto_clp, referencia, creado_en')
+        .eq('medio', 'transferencia').eq('estado', 'pendiente').order('creado_en')) : [],
+    ]);
+    BILLETERA.saldo = movs[0]?.saldo_despues ?? 0;
+    reemplazar(BILLETERA.movimientos, movs.map(m => ({ id: m.id, tipo: m.tipo, monto: m.monto_clp, saldoDespues: m.saldo_despues,
+      solicitudId: m.solicitud_id, nota: m.nota, fecha: m.creado_en })));
+    reemplazar(BILLETERA.recargas, recs.map(x => ({ id: x.id, medio: x.medio, monto: x.monto_clp, estado: x.estado,
+      referencia: x.referencia, detalle: x.detalle, fecha: x.creado_en })));
+    reemplazar(RECARGAS_POR_REVISAR, pendientes.map(x => ({ id: x.id, usuarioId: x.usuario_id, usuarioNombre: this.nombres[x.usuario_id] || 'Cliente',
+      monto: x.monto_clp, referencia: x.referencia, fecha: x.creado_en })));
+  },
+
   aReserva(s, comunaDe) {
     const pago = uno(s.pagos), gar = uno(s.garantias);
     const reclamo = (s.reportes || []).filter(x => x.tipo === 'reclamo_garantia').sort((a, b) => b.creado_en.localeCompare(a.creado_en))[0];
@@ -443,6 +552,7 @@ const Nube = {
       servicioId: s.servicio_id, prestadorId: s.prestador_id, tecnicoId: s.tecnico_id, tecnico: s.tecnico_id ? (this.nombres[s.tecnico_id] || 'Técnico asignado') : null,
       comuna: comunaDe[s.comuna_id] || '', direccion: s.direccion, nota: s.indicaciones, fecha, hora, inicio: s.inicio_programado,
       monto: s.precio_clp, metodo: pago?.medio || 'Pago simulado', comision: pago?.comision_clp, retencion: pago?.retencion_clp,
+      pagoConSaldo: pago?.proveedor === 'saldo_walvo',
       estado: REGLAS.ESTADOS[s.estado], codigo: uno(s.codigos_confirmacion)?.codigo || null, calificado: !!uno(s.resenas),
       garantiaVence: gar ? partesSantiago(gar.vence_en).fecha : null,
       historial: (s.solicitud_eventos || []).sort(porN).map(e => ({ estado: REGLAS.ESTADOS[e.a_estado], fecha: e.creado_en, ...(e.nota ? { nota: e.nota } : {}) })),
@@ -538,6 +648,11 @@ const Nube = {
     return PRESTADORES.find(p => p.id === id)?.nombre || 'El prestador';
   },
   vencimientos() { return this.rpc('procesar_vencimientos'); },
+  // Recargas del saldo: la transferencia la confirma un administrador; Webpay la confirma Transbank
+  // (Edge Function recarga-webpay, que devuelve la dirección de Webpay a la que se envía a la persona).
+  avisarTransferencia(monto, referencia) { return this.rpc('solicitar_recarga_transferencia', { p_monto: monto, p_referencia: referencia }); },
+  revisarRecarga(id, aprobar, nota) { return this.rpc('revisar_recarga', { p_id: id, p_aprobar: aprobar, p_nota: nota || null }); },
+  recargarWebpay(monto) { return this.funcion('recarga-webpay', { monto, volver: location.origin + location.pathname }); },
   async enlaceDocumento(ruta, bucket = 'documentos') {
     const data = await this.q(this.sb.storage.from(bucket).createSignedUrl(ruta, 60));
     return data.signedUrl;
