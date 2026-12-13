@@ -6,6 +6,19 @@
 const STORE = 'walvo-prototipo-v1';
 const AVISO_CONTACTO = 'Por tu seguridad, no se comparten datos de contacto antes del primer servicio. Los pagos fuera de Walvo no tienen garantía.';
 
+// Dos entradas al mismo sitio:
+// - index.html es el link principal, solo para clientes. Ahí se postula como prestador con un formulario.
+// - prestadores.html (window.WALVO_PORTAL = 'prestador') es el acceso de prestadores. Solo entra una cuenta que un
+//   administrador aprobó (o un técnico de una empresa aprobada). Cada entrada guarda su propia sesión.
+const PORTAL = window.WALVO_PORTAL === 'prestador' ? 'prestador' : 'cliente';
+// Al abrir el enlace para crear o recuperar la clave, Supabase pone "type=recovery" en la dirección.
+// Se lee antes de que supabase-js la limpie, para mostrar la pantalla de "Crea tu clave".
+let ENLACE_CLAVE = /[#&?]type=(recovery|invite)\b/.test(location.href);
+// Cada entrada recuerda su propia vista.
+const CLAVE_ROL = PORTAL === 'prestador' ? 'walvo-rol-prestador' : 'walvo-rol';
+// En SESION, con Supabase: perfil es la entrada que se abrió ('cliente' o 'prestador') y accesoPrestador dice si la
+// cuenta es de un prestador aprobado por Walvo (o de uno de sus técnicos).
+
 // Quién está usando el prototipo y qué vistas puede abrir.
 // perfil: con Supabase, cómo entró la persona: 'cliente' (contratar) o 'prestador' (ofrecer).
 // Es el mismo correo para los dos; se elige al iniciar sesión. null en modo local.
@@ -69,7 +82,8 @@ const Local = {
       S = s && Array.isArray(s.reservas) ? s : estadoInicialLocal();
     } catch (e) { S = estadoInicialLocal(); }
     Object.assign(SESION, { modo: 'local', usuario: { id: CLIENTE_ACTUAL.id, nombre: CLIENTE_ACTUAL.nombre }, esAdmin: true,
-      prestadorId: PRESTADOR_ACTUAL, roles: ['cliente', 'prestador', 'admin'] });
+      prestadorId: PRESTADOR_ACTUAL, accesoPrestador: true, roles: ['cliente', 'prestador', 'admin'] });
+    if (PORTAL === 'prestador' && S.rol === 'cliente') S.rol = 'prestador';
     for (const p of PRESTADORES) {
       p.ratingBase ??= p.rating; p.resenasBase ??= p.resenas;
       p.estado = 'aprobado';
@@ -148,14 +162,16 @@ const Local = {
     r.calificado = true;
     S.resenas.push({ prestadorId: r.prestadorId, autor: 'Camila R.', puntaje, comentario, fecha: new Date().toISOString(), nueva: true });
   },
-  async postular(f, d) {
+  async enviarPostulacion(f, d) {
     const fd = new FormData(f);
     const docs = [['doc_cedula', 'Cédula'], ['doc_selfie', 'Selfie'], ['doc_antecedentes', 'Antecedentes'], ['doc_empresa', 'RUT e inicio de actividades']]
       .filter(([k]) => fd.get(k) && fd.get(k).name).map(([, t]) => ({ nombre: t }));
     S.postulaciones.push({
-      id: 'PO-' + (S.seq++), tipo: d.tipo, nombre: d.nombre, rut: d.rut, categorias: fd.getAll('categorias'), comunas: fd.getAll('comunas'),
+      id: 'PO-' + (S.seq++), tipo: d.tipo, nombre: d.nombre, rut: d.rut, contacto: d.contacto, correo: d.correo, telefono: d.telefono,
+      categorias: fd.getAll('categorias'), comunas: fd.getAll('comunas'),
       descripcion: d.descripcion, documentos: docs, fecha: new Date().toISOString(), estado: 'Pendiente',
     });
+    return { avisoEnviado: false, documentosFallidos: [] };
   },
   async verificar(id, ok) {
     const p = S.postulaciones.find(x => x.id === id);
@@ -196,9 +212,11 @@ const Nube = {
 
   async iniciar() {
     const { supabaseUrl, supabaseAnonKey } = window.WALVO_CONFIG;
-    this.sb = window.supabase.createClient(supabaseUrl, supabaseAnonKey);
+    // El acceso de prestadores guarda su sesión aparte: entrar como cliente en el link principal no abre el panel de prestador.
+    this.sb = window.supabase.createClient(supabaseUrl, supabaseAnonKey,
+      PORTAL === 'prestador' ? { auth: { storageKey: 'walvo-prestadores-auth' } } : {});
     SESION.modo = 'supabase';
-    S.rol = localStorage.getItem('walvo-rol');   // sin rol guardado, la vista del perfil con que entró
+    S.rol = localStorage.getItem(CLAVE_ROL);   // sin rol guardado, la vista de la entrada que se abrió
     const { data, error } = await this.sb.auth.getSession();
     if (error) throw error;
     await this.cargarSesion(data.session);
@@ -216,23 +234,31 @@ const Nube = {
   },
   rpc(nombre, args) { return this.q(this.sb.rpc(nombre, args)); },
 
-  // Cada persona ve solo las pantallas del perfil con que entró: cliente o profesional. El administrador suma su panel.
+  // En el link principal todos entran como clientes. En el acceso de prestadores solo ven su panel las cuentas
+  // aprobadas por Walvo. El administrador suma su panel en el link principal.
   async cargarSesion(session) {
-    Object.assign(SESION, { usuario: null, perfil: null, esAdmin: false, prestadorId: null, tecnicoDe: null, documentos: [], roles: ['cliente'] });
+    Object.assign(SESION, { usuario: null, perfil: PORTAL, esAdmin: false, prestadorId: null, tecnicoDe: null, accesoPrestador: false,
+      documentos: [], roles: [PORTAL] });
     if (session) {
       const yo = await this.q(this.sb.from('usuarios').select('id, nombre, correo, es_admin').eq('id', session.user.id).maybeSingle());
       SESION.usuario = yo ? { id: yo.id, nombre: yo.nombre, correo: yo.correo } : { id: session.user.id, nombre: session.user.email };
-      SESION.perfil = localStorage.getItem('walvo-perfil') === 'prestador' ? 'prestador' : 'cliente';
       SESION.esAdmin = !!yo?.es_admin;
-      // Se lee siempre: con el perfil de cliente sirve para no ofrecerle contratar sus propios servicios.
+      // Se lee siempre: como cliente sirve para no ofrecerle contratar sus propios servicios.
       const mios = await this.rpc('mis_prestadores');
       SESION.prestadorId = (mios || [])[0] ?? null;
-      if (!SESION.prestadorId && SESION.perfil === 'prestador') {
+      if (!SESION.prestadorId && PORTAL === 'prestador') {
         const trabajo = await this.q(this.sb.from('empresa_miembros').select('empresa_id')
           .eq('usuario_id', SESION.usuario.id).eq('rol', 'tecnico').eq('activo', true).limit(1));
         SESION.tecnicoDe = trabajo[0]?.empresa_id ?? null;
       }
-      SESION.roles = SESION.esAdmin ? ['admin', SESION.perfil] : [SESION.perfil];
+      // Al acceso de prestadores solo entra un prestador que Walvo aprobó (o que está suspendido, para que vea su estado).
+      let aprobado = false;
+      if (SESION.prestadorId && PORTAL === 'prestador') {
+        const yoPrestador = await this.q(this.sb.from('prestadores').select('estado_verificacion').eq('id', SESION.prestadorId).maybeSingle());
+        aprobado = ['aprobado', 'suspendido'].includes(yoPrestador?.estado_verificacion);
+      }
+      SESION.accesoPrestador = aprobado || !!SESION.tecnicoDe;
+      SESION.roles = PORTAL === 'cliente' && SESION.esAdmin ? ['admin', 'cliente'] : [PORTAL];
     }
     if (!SESION.roles.includes(S.rol)) S.rol = SESION.roles[0];
   },
@@ -294,13 +320,27 @@ const Nube = {
 
     S.reservas = sols.map(s => this.aReserva(s, comunaDe));
     if (SESION.esAdmin) {
-      S.postulaciones = PRESTADORES
-        .filter(p => p.estado !== 'aprobado' || docs.some(d => d.prestador_id === p.id))
-        .map(p => ({
-          id: p.id, tipo: p.tipo, nombre: p.nombre, rut: p.rut, categorias: p.categorias, comunas: p.comunas, descripcion: p.bio,
-          documentos: docs.filter(d => d.prestador_id === p.id).map(d => ({ nombre: ETIQUETA_DOC[d.tipo] || d.tipo, ruta: d.archivo_path })),
-          fecha: p.creadoEn, estado: { pendiente: 'Pendiente', aprobado: 'Aprobado', rechazado: 'Rechazado', suspendido: 'Suspendido' }[p.estado],
-        }));
+      // Postulaciones que llegaron por el formulario (las nuevas) y prestadores que postularon antes desde su cuenta.
+      const forms = await this.q(sb.from('postulaciones').select('*').order('creado_en', { ascending: false }).limit(100));
+      const archivos = await Promise.all(forms.map(p => p.estado === 'pendiente'
+        ? sb.storage.from('postulaciones').list(p.id).then(r => r.data || [], () => []) : []));
+      S.postulaciones = [
+        ...forms.map((p, i) => ({
+          id: p.id, origen: 'formulario', tipo: p.tipo, nombre: p.nombre, rut: p.rut, contacto: p.contacto, correo: p.correo,
+          telefono: p.telefono, categorias: p.categorias.map(id => slugDe[id]).filter(Boolean),
+          comunas: p.comunas.map(id => comunaDe[id]).filter(Boolean), descripcion: p.descripcion || '',
+          documentos: archivos[i].map(a => ({ nombre: ETIQUETA_DOC[a.name.split('-')[0]] || a.name, ruta: `${p.id}/${a.name}`, bucket: 'postulaciones' })),
+          fecha: p.creado_en, estado: { pendiente: 'Pendiente', aprobada: 'Aprobado', rechazada: 'Rechazado' }[p.estado], motivo: p.motivo_rechazo,
+        })),
+        ...PRESTADORES
+          .filter(p => p.estado !== 'aprobado' || docs.some(d => d.prestador_id === p.id))
+          .filter(p => !forms.some(f => f.prestador_id === p.id))
+          .map(p => ({
+            id: p.id, origen: 'cuenta', tipo: p.tipo, nombre: p.nombre, rut: p.rut, categorias: p.categorias, comunas: p.comunas, descripcion: p.bio,
+            documentos: docs.filter(d => d.prestador_id === p.id).map(d => ({ nombre: ETIQUETA_DOC[d.tipo] || d.tipo, ruta: d.archivo_path })),
+            fecha: p.creadoEn, estado: { pendiente: 'Pendiente', aprobado: 'Aprobado', rechazado: 'Rechazado', suspendido: 'Suspendido' }[p.estado],
+          })),
+      ];
     }
   },
 
@@ -341,18 +381,45 @@ const Nube = {
   calificar(r, puntaje, comentario) {
     return this.q(this.sb.from('resenas').insert({ solicitud_id: r.id, autor_id: SESION.usuario.id, puntaje, comentario }));
   },
-  async postular(f, d) {
+  // Formulario público para ofrecer servicios: no crea cuenta. La postulación queda pendiente, los documentos van al
+  // bucket privado "postulaciones" y se le avisa por correo al administrador (Edge Function avisar-postulacion).
+  async enviarPostulacion(f, d) {
     const fd = new FormData(f);
     const catId = Object.fromEntries(CATEGORIAS.map(c => [c.id, c.dbId]));
-    const id = await this.rpc('postular', { p_tipo: d.tipo, p_nombre: d.nombre, p_rut: d.rut, p_descripcion: d.descripcion,
+    const id = await this.rpc('enviar_postulacion', { p_tipo: d.tipo, p_nombre: d.nombre, p_rut: d.rut, p_contacto: d.contacto,
+      p_correo: d.correo, p_telefono: d.telefono || null, p_descripcion: d.descripcion,
       p_categorias: fd.getAll('categorias').map(c => catId[c]), p_comunas: fd.getAll('comunas').map(c => COMUNA_ID[c]) });
-    // Los documentos van al bucket privado "documentos", en una carpeta con el id del prestador.
+    const documentosFallidos = [];
     for (const [tipo, campo] of DOCUMENTOS) {
       const archivo = fd.get(campo);
-      if (archivo && archivo.name) await this.subirDocumento(id, tipo, archivo);
+      if (!archivo || !archivo.name) continue;
+      const ext = (archivo.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin';
+      const { error } = await this.sb.storage.from('postulaciones')
+        .upload(`${id}/${tipo}-${Date.now()}.${ext}`, archivo, { contentType: archivo.type || undefined });
+      if (error) { console.error(error); documentosFallidos.push(ETIQUETA_DOC[tipo]); }
     }
-    await this.cargarSesion((await this.sb.auth.getSession()).data.session);
+    // El aviso no bloquea: si el correo no está configurado o falla, la postulación igual queda en el panel.
+    let avisoEnviado = false;
+    try {
+      const { data, error } = await this.sb.functions.invoke('avisar-postulacion', { body: { id, sitio: location.href } });
+      if (error) throw error;
+      avisoEnviado = !!data?.enviado;
+    } catch (e) { console.warn('No se pudo avisar por correo', e); }
+    return { avisoEnviado, documentosFallidos };
   },
+  // Llama a una Edge Function y devuelve su respuesta, con el mensaje de error que ella misma da.
+  async funcion(nombre, body) {
+    const { data, error } = await this.sb.functions.invoke(nombre, { body });
+    if (error) {
+      const detalle = await error.context?.json?.().then(j => j?.error, () => null);
+      throw new Error(detalle || error.message);
+    }
+    return data;
+  },
+  // Aprobar crea la cuenta del prestador (si no existe) y su perfil aprobado; ver supabase/functions/aprobar-postulacion.
+  aprobarPostulacion(id) { return this.funcion('aprobar-postulacion', { id, portal: urlPortalPrestadores() }); },
+  nuevoEnlace(id) { return this.funcion('aprobar-postulacion', { id, portal: urlPortalPrestadores(), nuevoEnlace: true }); },
+  rechazarPostulacion(id, motivo) { return this.rpc('rechazar_postulacion', { p_id: id, p_motivo: motivo || null }); },
   // Mientras la postulación está pendiente, el prestador puede subir los documentos que le falten.
   async subirDocumento(prestadorId, tipo, archivo) {
     const ext = (archivo.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -372,37 +439,48 @@ const Nube = {
     return PRESTADORES.find(p => p.id === id)?.nombre || 'El prestador';
   },
   vencimientos() { return this.rpc('procesar_vencimientos'); },
-  async enlaceDocumento(ruta) {
-    const data = await this.q(this.sb.storage.from('documentos').createSignedUrl(ruta, 60));
+  async enlaceDocumento(ruta, bucket = 'documentos') {
+    const data = await this.q(this.sb.storage.from(bucket).createSignedUrl(ruta, 60));
     return data.signedUrl;
   },
 
-  // perfil: 'cliente' o 'prestador', lo que la persona eligió en la pantalla de inicio de sesión.
-  guardarPerfil(perfil) {
-    const valor = perfil === 'prestador' ? 'prestador' : 'cliente';
-    localStorage.setItem('walvo-perfil', valor);
-    S.rol = valor;   // al entrar se abre la vista del perfil elegido
-  },
-  async entrar(correo, clave, perfil) {
+  // Cada entrada tiene su propio inicio de sesión. En el acceso de prestadores, una cuenta sin aprobar no pasa.
+  async entrar(correo, clave) {
     const data = await this.q(this.sb.auth.signInWithPassword({ email: correo, password: clave }));
-    this.guardarPerfil(perfil);
+    S.rol = PORTAL;
     await this.cargarSesion(data.session);
-    localStorage.setItem('walvo-rol', S.rol);
+    if (PORTAL === 'prestador' && !SESION.accesoPrestador) {
+      await this.salir();
+      throw new Error('SIN_ACCESO_PRESTADOR');
+    }
+    localStorage.setItem(CLAVE_ROL, S.rol);
   },
-  async registrar(nombre, correo, clave, perfil) {
+  // Solo en el link principal: las cuentas nuevas son de cliente.
+  async registrar(nombre, correo, clave) {
     const data = await this.q(this.sb.auth.signUp({ email: correo, password: clave,
       options: { data: { nombre }, emailRedirectTo: location.origin + location.pathname } }));
-    this.guardarPerfil(perfil);
-    if (data.session) { await this.cargarSesion(data.session); localStorage.setItem('walvo-rol', S.rol); }
+    S.rol = 'cliente';
+    if (data.session) { await this.cargarSesion(data.session); localStorage.setItem(CLAVE_ROL, S.rol); }
     return !!data.session;   // false: Supabase pide confirmar el correo antes de entrar
+  },
+  // Con el enlace del correo (o el que le pasó el administrador) la persona elige su clave.
+  async crearClave(clave) {
+    await this.q(this.sb.auth.updateUser({ password: clave }));
+    ENLACE_CLAVE = false;
+  },
+  // Manda un enlace para cambiar la clave. Llega con el correo de Supabase Auth (ver README: correo propio).
+  olvideClave(correo) {
+    return this.q(this.sb.auth.resetPasswordForEmail(correo, { redirectTo: location.origin + location.pathname }));
   },
   async salir() {
     await this.q(this.sb.auth.signOut());
-    localStorage.removeItem('walvo-perfil');
-    localStorage.removeItem('walvo-rol');
+    localStorage.removeItem(CLAVE_ROL);
     await this.cargarSesion(null);
   },
 };
+
+// Dirección del acceso de prestadores, junto al link principal (en GitHub Pages: .../walvo-prototipo/prestadores.html).
+const urlPortalPrestadores = () => new URL('prestadores.html', location.href).href;
 
 /* ---------- elección del modo ---------- */
 const configurado = () => {
