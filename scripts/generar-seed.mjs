@@ -15,7 +15,7 @@ const D = vm.runInNewContext(`
   function diasDesdeHoy(n) { return { dia: n }; }
   function momentoHace(dias, hora = 10) { return { hace: dias, hora }; }
   ${codigo}
-  ({ CATEGORIAS, COMUNAS, PRESTADORES, SERVICIOS, RESENAS_SEED, reservasSeed, postulacionesSeed });
+  ({ CATEGORIAS, COMUNAS, PRESTADORES, SERVICIOS, RESENAS_SEED, DISPONIBILIDAD_SEED, DIAS_DISPONIBILIDAD_SEED, reservasSeed, postulacionesSeed });
 `);
 
 const uuid = clave => {
@@ -176,6 +176,23 @@ sql(`insert into mensajes (solicitud_id, emisor_id, texto, contiene_contacto, cr
 const reclamos = solicitudes.filter(r => r.reclamo);
 sql(`insert into reportes (solicitud_id, autor_id, tipo, motivo, creado_en) values\n${reclamos.map(r =>
   `  (${q(r.uid)}, ${q(clienteDe(r).id)}, 'reclamo_garantia', ${q(r.reclamo.texto)}, ${momento(r.reclamo.fecha)})`).join(',\n')};\n`);
+// Horarios de atención de los próximos días, según el día de la semana de cada servicio. Un día en que el
+// prestador ya tiene una reserva activa también se abre, para que esa hora se vea ocupada en el calendario.
+sql(`-- Horarios disponibles de ejemplo (las mismas reglas que js/data.js usa sin Supabase).
+insert into servicio_horarios (servicio_id, fecha, desde, hasta)
+select v.servicio, d.fecha, (r.x ->> 0)::time, (r.x ->> 1)::time
+from (values\n${D.DISPONIBILIDAD_SEED.map(([s, dias, rangos]) => `  (${q(sid(s))}::uuid, array[${dias.join(', ')}], ${q(JSON.stringify(rangos))}::jsonb)`).join(',\n')}
+) as v (servicio, dias, rangos)
+join servicios sv on sv.id = v.servicio
+cross join generate_series(0, ${D.DIAS_DISPONIBILIDAD_SEED - 1}) as g (n)
+cross join lateral (select (now() at time zone 'America/Santiago')::date + g.n as fecha) as d
+cross join lateral jsonb_array_elements(v.rangos) as r (x)
+where extract(isodow from d.fecha)::int = any (v.dias)
+   or exists (select 1 from solicitudes so join servicios s2 on s2.id = so.servicio_id
+              where s2.prestador_id = sv.prestador_id and so.estado in ('pagado', 'aceptado', 'en_curso')
+                and (so.inicio_programado at time zone 'America/Santiago')::date = d.fecha)
+on conflict do nothing;
+`);
 sql(`update solicitudes s set ultimo_mensaje_en = m.ultimo from (select solicitud_id, max(creado_en) as ultimo from mensajes group by 1) m where m.solicitud_id = s.id;
 alter table solicitudes enable trigger solicitudes_evento;
 alter table mensajes enable trigger mensajes_tocar;

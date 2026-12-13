@@ -57,8 +57,62 @@ const REGLAS = (() => {
     return Math.round((puntajes.reduce((a, n) => a + n, 0) / puntajes.length) * 100) / 100;
   }
 
+  /* ---------- calendario de disponibilidad ----------
+     Debe calzar con guardar_horarios(), horas_ocupadas y contratar() en
+     supabase/migrations/20261213170000_disponibilidad.sql. */
+  const PASO_MIN = 30;                  // el cliente elige horas de inicio cada 30 minutos
+  const DURACION_POR_DEFECTO = 60;      // servicios sin duración: se reserva una hora
+  const ANTICIPACION_HORAS = 2;         // no se contrata con menos de 2 horas de anticipación
+  const CARGO_CANCELACION_TARDIA = 0.5; // se cobra la mitad si cancela con menos de 24 horas
+
+  const minutos = hhmm => { const [h, m] = String(hhmm).split(':').map(Number); return h * 60 + (m || 0); };
+  const hhmm = min => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
+
+  // Ordena los rangos [desde, hasta] de un día y junta los que se cruzan o se tocan.
+  function unirRangos(rangos) {
+    const r = rangos.map(([a, b]) => [minutos(a), minutos(b)]).filter(([a, b]) => a < b).sort((x, y) => x[0] - y[0]);
+    const out = [];
+    for (const [a, b] of r) {
+      const ult = out.at(-1);
+      if (ult && a <= ult[1]) ult[1] = Math.max(ult[1], b); else out.push([a, b]);
+    }
+    return out.map(([a, b]) => [hhmm(a), hhmm(b)]);
+  }
+
+  // Quita de los rangos de un día el tramo [desde, hasta].
+  function restarRango(rangos, desde, hasta) {
+    const d = minutos(desde), h = minutos(hasta);
+    return rangos.flatMap(([a, b]) => {
+      const x = minutos(a), y = minutos(b);
+      if (h <= x || d >= y) return [[a, b]];
+      return [...(x < d ? [[a, hhmm(d)]] : []), ...(h < y ? [[hhmm(h), b]] : [])];
+    });
+  }
+
+  // Horas de inicio de un día: cada 30 minutos, solo si el servicio completo cabe en un rango.
+  // ocupadas: [[desde, hasta]] en minutos del mismo día. minimo: primer minuto permitido (anticipación).
+  function horasDeInicio(rangos, duracionMin, ocupadas = [], minimo = 0) {
+    const dur = duracionMin || DURACION_POR_DEFECTO;
+    const out = [];
+    for (const [a, b] of unirRangos(rangos)) {
+      const fin = minutos(b);
+      for (let t = Math.ceil(minutos(a) / PASO_MIN) * PASO_MIN; t + dur <= fin; t += PASO_MIN) {
+        if (t < minimo) continue;
+        out.push({ hora: hhmm(t), libre: !ocupadas.some(([x, y]) => x < t + dur && y > t) });
+      }
+    }
+    return out;
+  }
+
+  // Cuánto se cobra al cancelar: nada si el prestador no había aceptado o faltan 24 horas o más; si no, la mitad.
+  function cargoCancelacion(monto, aceptado, horasQueFaltan) {
+    return aceptado && horasQueFaltan < 24 ? Math.round(monto * CARGO_CANCELACION_TARDIA) : 0;
+  }
+
   return { COMISION, RETENCION, DIAS_GARANTIA, HORAS_PARA_ACEPTAR, OCULTO, UNIDADES, ESTADOS,
-    desglose, contieneContacto, ocultarContacto, promedio };
+    PASO_MIN, DURACION_POR_DEFECTO, ANTICIPACION_HORAS, CARGO_CANCELACION_TARDIA,
+    desglose, contieneContacto, ocultarContacto, promedio,
+    minutos, hhmm, unirRangos, restarRango, horasDeInicio, cargoCancelacion };
 })();
 
 if (typeof module !== 'undefined') module.exports = REGLAS;

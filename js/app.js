@@ -3,7 +3,6 @@
 
 const { COMISION, RETENCION, DIAS_GARANTIA, HORAS_PARA_ACEPTAR } = REGLAS;
 const FLUJO = ['Pagado', 'Aceptado', 'En curso', 'Confirmado', 'Garantía vigente', 'Cerrado'];
-const HORAS = ['08:00', '09:00', '10:00', '11:00', '12:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00'];
 
 /* ---------- utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -286,10 +285,7 @@ function vistaServicio(id) {
       : `<form data-form="contratar" data-id="${s.id}">
         <label class="field"><span>Comuna</span><select name="comuna" required>${p.comunas.map(x => `<option>${x}</option>`).join('')}</select></label>
         <label class="field"><span>Dirección</span><input name="direccion" required placeholder="Calle, número y depto." autocomplete="street-address"></label>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
-          <label class="field"><span>Fecha</span><input type="date" name="fecha" required min="${diasDesdeHoy(1)}" value="${diasDesdeHoy(2)}"></label>
-          <label class="field"><span>Hora</span><select name="hora">${HORAS.map(h => `<option${h === '10:00' ? ' selected' : ''}>${h}</option>`).join('')}</select></label>
-        </div>
+        <div class="field"><span class="field-label">Día y hora</span>${selectorFecha(s.id)}</div>
         <label class="field"><span>Indicaciones (opcional)</span><textarea name="nota" placeholder="Por ejemplo: hay un perro en el patio"></textarea></label>
         <button class="btn primary block">Continuar al pago</button>
       </form>`;
@@ -397,7 +393,9 @@ function estadoDinero(r) {
     case 'En disputa':
       return ['warn', `${fmt(r.historial.some(h => h.estado === 'Confirmado') ? d.retencion : r.monto)} retenidos mientras Walvo revisa el reclamo.`];
     default:
-      return ['bad', `Se devolvieron ${fmt(r.monto)} al medio de pago del cliente.`];
+      return r.cargoCancelacion
+        ? ['warn', `Cancelado con menos de 24 horas de anticipación: se devolvieron ${fmt(r.monto - r.cargoCancelacion)} al cliente y se cobraron ${fmt(r.cargoCancelacion)} por cancelación tardía, que van al prestador descontada la comisión.`]
+        : ['bad', `Se devolvieron ${fmt(r.monto)} al medio de pago del cliente.`];
   }
 }
 
@@ -439,8 +437,10 @@ function accionesCliente(r) {
   if (r.estado === 'Pagado' || (r.estado === 'Aceptado' && horasHasta(r) >= 24)) {
     html += `<div class="card"><h3>¿Cambiaste de planes?</h3><p class="muted small">Puedes cancelar sin costo hasta 24 horas antes del servicio.</p>
       <button class="btn danger" data-action="cancelar" data-id="${r.id}">Cancelar servicio</button></div>`;
-  } else if (r.estado === 'Aceptado') {
-    html += `<div class="card"><h3>¿Cambiaste de planes?</h3><p class="muted small">Faltan menos de 24 horas para el servicio, así que ya no se puede cancelar sin costo. Escríbele al prestador por el chat.</p></div>`;
+  } else if (r.estado === 'Aceptado' && horasHasta(r) > 0) {
+    const cargo = REGLAS.cargoCancelacion(r.monto, true, horasHasta(r));
+    html += `<div class="card"><h3>¿Cambiaste de planes?</h3><p class="muted small">Faltan menos de 24 horas para el servicio. Si cancelas ahora, te devolvemos ${fmt(r.monto - cargo)} y se cobra la mitad (${fmt(cargo)}) por cancelación tardía, que va al prestador.</p>
+      <button class="btn danger" data-action="cancelar" data-id="${r.id}" data-cargo="${cargo}">Cancelar y pagar ${fmt(cargo)}</button></div>`;
   }
   if (['Garantía vigente', 'Cerrado'].includes(r.estado) && !r.calificado) {
     html += `<div class="card"><h2>¿Cómo te fue?</h2>
@@ -758,10 +758,20 @@ function vistaPanel(tab) {
 function panelServicios(p) {
   const propios = SERVICIOS.filter(s => s.prestadorId === p.id);
   const cats = CATEGORIAS.filter(c => p.categorias.includes(c.id));
+  const diasCon = id => Object.keys(HORARIOS[id] || {}).length;
   const lista = propios.length ? `<div class="grid cols-3">${propios.map(s => `<div>${tarjetaServicio(s)}
     <div class="btn-row" style="margin-top:8px;align-items:center">${s.activo === false ? '<span class="badge warn">Pausado</span>' : '<span class="badge ok">Publicado</span>'}
-    <button class="btn sm" data-action="servicio-activo" data-servicio="${s.id}" data-activo="${s.activo === false ? '1' : '0'}">${s.activo === false ? 'Volver a publicar' : 'Pausar'}</button></div></div>`).join('')}</div>`
+    <button class="btn sm" data-action="servicio-activo" data-servicio="${s.id}" data-activo="${s.activo === false ? '1' : '0'}">${s.activo === false ? 'Volver a publicar' : 'Pausar'}</button>
+    <button class="btn sm" data-action="editar-horarios" data-servicio="${s.id}" aria-expanded="${panelServicios.editando === s.id}">${ico('cal')} Horarios</button></div>
+    <p class="small ${diasCon(s.id) ? 'muted' : 'warn-text'}" style="margin:6px 0 0">${diasCon(s.id) ? `Atiende ${diasCon(s.id)} día${diasCon(s.id) === 1 ? '' : 's'} desde hoy` : 'Sin horarios: los clientes no lo pueden contratar'}</p></div>`).join('')}</div>`
     : '<p class="muted">Todavía no tienes servicios publicados.</p>';
+  const editado = propios.find(s => s.id === panelServicios.editando);
+  const edicion = editado ? `<form class="card" data-form="horarios" data-servicio="${editado.id}" style="margin-top:24px;max-width:780px">
+    <h2>Horarios de ${esc(editado.nombre)}</h2>
+    <p class="muted small">Marca los días y las horas en que atiendes este servicio. Las horas que ya tienen una reserva siguen tomadas aunque cambies el horario.</p>
+    ${editorAgenda(editado.id, editado.id)}
+    <div class="btn-row" style="margin-top:16px"><button class="btn primary">Guardar horarios</button>
+    <button type="button" class="btn" data-action="editar-horarios" data-servicio="${editado.id}">Cerrar sin guardar</button></div></form>` : '';
   const form = cats.length ? `<form class="card" data-form="servicio" style="margin-top:24px;max-width:780px">
     <h2>Agregar servicio</h2>
     <p class="muted small">Solo puedes publicar en las categorías que Walvo aprobó para ti: ${cats.map(c => c.nombre).join(', ')}.</p>
@@ -773,9 +783,12 @@ function panelServicios(p) {
       <label class="field"><span>Duración aproximada (minutos)</span><input name="duracion" type="number" min="15" step="15" inputmode="numeric"></label>
     </div>
     <label class="field"><span>Qué incluye, una línea por ítem</span><textarea name="incluye" required></textarea></label>
+    <div class="field"><span class="field-label">Días y horarios en que atiendes</span>
+      <p class="muted small" style="margin:0 0 10px">Los clientes solo podrán elegir horas dentro de estos horarios. Puedes cambiarlos cuando quieras.</p>
+      ${editorAgenda('nuevo')}</div>
     <button class="btn primary">Publicar servicio</button></form>`
     : '<div class="note warn" style="margin-top:18px">Tu perfil no tiene categorías aprobadas. Escríbele a Walvo para revisarlas.</div>';
-  return lista + form;
+  return lista + edicion + form;
 }
 
 /* ---------- administración ---------- */
@@ -1027,6 +1040,15 @@ const ACCIONES = {
     return NADA;
   },
   'registro-prestador'() { abrirLogin('registrar', 'prestador'); return NADA; },
+  'editar-horarios'(el) {
+    const id = el.dataset.servicio;
+    if (panelServicios.editando && panelServicios.editando !== id) delete AGENDAS[panelServicios.editando];
+    panelServicios.editando = panelServicios.editando === id ? null : id;
+    if (!panelServicios.editando) delete AGENDAS[id];
+    render();
+    if (panelServicios.editando) $(`form[data-servicio="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'start' });
+    return NADA;
+  },
   async 'servicio-activo'(el) {
     const activo = el.dataset.activo === '1';
     await Datos.cambiarServicio(el.dataset.servicio, activo);
@@ -1037,7 +1059,12 @@ const ACCIONES = {
     toast('Cerraste tu sesión');
     location.hash = '#/';
   },
-  async cancelar(el, r) { await Datos.cancelar(r); toast('Servicio cancelado. Te devolvimos el pago completo.'); },
+  async cancelar(el, r) {
+    const cargo = Number(el.dataset.cargo || 0);
+    if (cargo && !confirm(`Faltan menos de 24 horas. Si cancelas, te devolvemos ${fmt(r.monto - cargo)} y se cobran ${fmt(cargo)}. ¿Cancelar igual?`)) return NADA;
+    await Datos.cancelar(r);
+    toast(cargo ? `Servicio cancelado. Te devolvimos ${fmt(r.monto - cargo)}.` : 'Servicio cancelado. Te devolvimos el pago completo.');
+  },
   async aceptar(el, r) {
     const tecnico = $('#tecnico')?.value || (enNube() ? null : prestador(r.prestadorId).nombre);
     await Datos.aceptar(r, tecnico);
@@ -1097,7 +1124,11 @@ for (const a of ['sim-aceptar', 'sim-vencer', 'sim-iniciar', 'sim-codigo', 'sim-
 const FORMULARIOS = {
   buscar(f, d) { ir('#/servicios?' + new URLSearchParams(Object.entries(d).filter(([, v]) => v)).toString()); return NADA; },
   filtros(f, d) { ir('#/servicios?' + new URLSearchParams(Object.entries(d).filter(([, v]) => v)).toString()); return NADA; },
-  contratar(f, d) { abrirPago({ servicioId: f.dataset.id, ...d }); return NADA; },
+  contratar(f, d) {
+    if (!d.fecha || !d.hora) { toast('Elige en el calendario un día y una hora libres', true); return NADA; }
+    abrirPago({ servicioId: f.dataset.id, ...d });
+    return NADA;
+  },
   async pagar(f, d) {
     const id = await Datos.contratar({ ...abrirPago.datos, metodo: d.metodo });
     $('#modal').close();
@@ -1130,9 +1161,21 @@ const FORMULARIOS = {
     toast('Documento enviado');
   },
   async servicio(f, d) {
+    const horarios = JSON.parse(d.horarios || '{}');
+    if (!Object.keys(horarios).length) { toast('Marca en el calendario al menos un día con su horario', true); return NADA; }
     await Datos.crearServicio({ cat: d.cat, nombre: d.nombre.trim(), precio: Number(d.precio), unidad: d.unidad,
-      duracionMin: d.duracion ? Number(d.duracion) : null, incluye: d.incluye.split('\n').map(x => x.trim()).filter(Boolean) });
-    toast('Servicio publicado');
+      duracionMin: d.duracion ? Number(d.duracion) : null, incluye: d.incluye.split('\n').map(x => x.trim()).filter(Boolean) }, horarios);
+    delete AGENDAS.nuevo;
+    toast('Servicio publicado con sus horarios');
+  },
+  async horarios(f, d) {
+    const id = f.dataset.servicio;
+    const horarios = JSON.parse(d.horarios || '{}');
+    if (!Object.keys(horarios).length && !confirm('Sin horarios, los clientes no podrán contratar este servicio. ¿Guardar igual?')) return NADA;
+    await Datos.guardarHorarios(id, horarios);
+    delete AGENDAS[id];
+    panelServicios.editando = null;
+    toast('Horarios guardados');
   },
   async entrar(f, d) {
     await Datos.entrar(d.correo.trim(), d.clave, d.perfil);
