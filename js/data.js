@@ -94,6 +94,29 @@ const SERVICIOS = [
     incluye: ['Clase presencial', 'Guía de ejercicios', 'Resumen por correo'] },
 ];
 
+// Horarios de ejemplo de cada servicio: días de la semana (1 lunes … 7 domingo) y rangos de horas.
+// Se publican para las próximas 4 semanas, más los días que ya tienen una reserva del mismo prestador.
+const DISPONIBILIDAD_SEED = [
+  ['s1', [1, 2, 3, 4, 5, 6], [['08:00', '18:00']]],
+  ['s2', [1, 2, 3, 4, 5, 6], [['08:00', '18:00']]],
+  ['s3', [1, 2, 3, 4, 5], [['09:00', '13:00'], ['15:00', '19:00']]],
+  ['s4', [1, 3, 5], [['09:00', '17:00']]],
+  ['s5', [2, 4, 6], [['09:00', '13:00']]],
+  ['s6', [2, 3, 4, 5, 6], [['10:00', '13:00'], ['15:00', '18:00']]],
+  ['s7', [2, 3, 4, 5, 6], [['10:00', '13:00'], ['15:00', '18:00']]],
+  ['s8', [1, 2, 3, 4, 5, 6], [['09:00', '14:00']]],
+  ['s9', [1, 2, 3, 4, 5, 6], [['09:00', '14:00']]],
+  ['s10', [1, 2, 3, 4, 5], [['11:00', '19:00']]],
+  ['s11', [1, 2, 3, 4, 5], [['11:00', '19:00']]],
+  ['s12', [2, 3, 4, 5, 6, 7], [['10:00', '14:00'], ['16:00', '20:00']]],
+  ['s13', [1, 2, 3, 4, 5, 6], [['08:00', '13:00'], ['15:00', '19:00']]],
+  ['s14', [1, 2, 3, 4, 5, 6], [['08:00', '13:00'], ['15:00', '19:00']]],
+  ['s15', [1, 2, 3, 4, 5], [['09:00', '13:00']]],
+  ['s16', [4, 5, 6], [['08:00', '12:00'], ['15:00', '19:00']]],
+  ['s17', [1, 2, 3, 4, 5], [['16:00', '21:00']]],
+];
+const DIAS_DISPONIBILIDAD_SEED = 28;
+
 const RESENAS_SEED = [
   { prestadorId: 'p1', autor: 'Paula M.', puntaje: 5, comentario: 'Llegaron puntuales y dejaron todo impecable.', fecha: momentoHace(12) },
   { prestadorId: 'p1', autor: 'Ricardo T.', puntaje: 4, comentario: 'Muy buen trabajo, solo faltó el horno.', fecha: momentoHace(30) },
@@ -152,6 +175,21 @@ function reservasSeed() {
         { estado: 'En curso', fecha: momentoHace(4, 18) }, { estado: 'Confirmado', fecha: momentoHace(4, 19) },
         { estado: 'Garantía vigente', fecha: momentoHace(4, 19) }, { estado: 'En disputa', fecha: momentoHace(3), nota: 'Reclamo de garantía del cliente.' }],
       mensajes: [] },
+    // Reservas ya aceptadas que ocupan horas del calendario. Valentina Paredes queda con un día completo.
+    ...[
+      ['R-1006', 'c2', 'Pedro Díaz', 's6', 'p2', 'Valentina Paredes', 'Rancagua', 3, '10:00', 18000],
+      ['R-1007', 'c3', 'Andrea Vidal', 's6', 'p2', 'Valentina Paredes', 'Machalí', 3, '11:30', 18000],
+      ['R-1008', 'c4', 'Marcela Pinto', 's7', 'p2', 'Valentina Paredes', 'Rancagua', 3, '15:00', 24000],
+      ['R-1009', 'c4', 'Marcela Pinto', 's11', 'p6', 'Francisca Leiva', 'Ñuñoa', 1, '11:00', 30000],
+      ['R-1010', 'c2', 'Pedro Díaz', 's13', 'p3', 'Matías Rojas', 'Rancagua', 2, '09:00', 22000],
+      ['R-1011', 'c3', 'Andrea Vidal', 's13', 'p3', 'Felipe Contreras', 'Graneros', 2, '11:00', 22000],
+      ['R-1012', 'c2', 'Pedro Díaz', 's17', 'p9', 'Tomás Araya', 'Ñuñoa', 4, '17:00', 15000],
+    ].map(([id, clienteId, clienteNombre, servicioId, prestadorId, tecnico, comuna, dia, hora, monto], i) => ({
+      id, clienteId, clienteNombre, servicioId, prestadorId, tecnico, comuna, direccion: 'Dirección de ejemplo ' + (i + 1),
+      fecha: diasDesdeHoy(dia), hora, monto, metodo: 'Tarjeta de crédito', estado: 'Aceptado',
+      codigo: String(3100 + i * 137), calificado: false,
+      historial: [{ estado: 'Pagado', fecha: momentoHace(1, 9 + i) }, { estado: 'Aceptado', fecha: momentoHace(1, 10 + i), nota: `Técnico asignado: ${tecnico}.` }],
+      mensajes: [] })),
   ];
 }
 

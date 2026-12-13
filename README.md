@@ -11,8 +11,8 @@ En los dos casos los pagos son simulados. La pasarela de pago queda fuera de est
 
 ## Qué se puede probar
 
-- **Cliente:** buscar por categoría y comuna, ver la ficha del servicio y del prestador (nombre, RUT, sello), contratar, pagar (simulado), ver el estado del dinero, el código de confirmación, chatear (se ocultan teléfonos, correos, @usuarios y enlaces a WhatsApp o Telegram), calificar y reclamar la garantía.
-- **Empresa prestadora:** aceptar o rechazar solicitudes, asignar técnicos, marcar la llegada, ingresar el código del cliente y ver cobros (comisión, retención y liquidación).
+- **Cliente:** buscar por categoría y comuna, ver la ficha del servicio y del prestador (nombre, RUT, sello), elegir día y hora en el calendario del prestador (los días y horas tomados se ven ocupados), contratar, pagar (simulado), ver el estado del dinero, el código de confirmación, chatear (se ocultan teléfonos, correos, @usuarios y enlaces a WhatsApp o Telegram), calificar y reclamar la garantía.
+- **Empresa prestadora:** aceptar o rechazar solicitudes, asignar técnicos, marcar la llegada, ingresar el código del cliente, ver cobros (comisión, retención y liquidación) y marcar en un calendario los días y horarios en que atiende cada servicio.
 - **Administrador:** métricas, aprobación de postulaciones (con los documentos subidos), mediación de disputas, mensajes marcados y plazos vencidos.
 
 En modo local se cambia de rol con el selector «Ver como» y «Reiniciar datos» vuelve a los datos de ejemplo. Con Supabase, cada persona entra con su cuenta y ve solo lo que le corresponde.
@@ -52,12 +52,20 @@ Las migraciones:
 3. `20261213120200_procesos.sql`: funciones que mueven cada solicitud de estado (contratar, aceptar, marcar llegada, confirmar con código, reclamar, resolver, procesar vencimientos, enviar mensaje, postular, verificar). Desde el navegador no se puede cambiar un estado directamente: solo a través de estas funciones.
 4. `20261213150000_ajustes_seguridad.sql`: ajustes que pidió el revisor de seguridad de Supabase.
 5. `20261213160000_publicar_solo_aprobados.sql`: deja crear o editar servicios solo a prestadores aprobados, en sus categorías (ver arriba).
+6. `20261213170000_disponibilidad.sql`: calendario de disponibilidad y cancelación tardía (ver abajo). Si la base tiene los datos de demostración, además les carga horarios de ejemplo y 7 reservas aceptadas para que se vean horas ocupadas.
+
+### Calendario y cancelación
+
+- Cada servicio tiene sus horarios por día (`servicio_horarios`). Solo el prestador aprobado dueño del servicio los cambia, con la función `guardar_horarios`; cualquiera los puede leer. Un servicio sin horarios no se puede contratar.
+- El cliente elige una hora de inicio cada 30 minutos, con al menos 2 horas de anticipación, y el servicio completo (`duracion_min`, o 60 minutos) tiene que caber en el horario. `contratar` lo vuelve a revisar en la base.
+- Las reservas pagadas, aceptadas o en curso ocupan su hora (vista `horas_ocupadas`). Un independiente es una sola persona, así que una reserva ocupa esa hora en todos sus servicios. En una empresa ocupa solo ese servicio, porque tiene varios técnicos.
+- Cancelación: sin costo mientras el prestador no acepta, o hasta 24 horas antes. Si ya aceptó y faltan menos de 24 horas, se devuelve la mitad y la otra mitad se liquida al prestador, descontada la comisión de Walvo. Después de la hora del servicio ya no se puede cancelar.
 
 ## Qué hace la integración de GitHub de Supabase con este repositorio
 
 Según la [documentación de Supabase](https://supabase.com/docs/guides/deployment/branching/github-integration):
 
-- **Al hacer merge a `main`** (la rama de producción), si tienes activado «Deploy to production», Supabase aplica a tu base de producción las migraciones nuevas de `supabase/migrations`. Aquí son las tres de arriba: crean todas las tablas, políticas, funciones y el bucket `documentos`. También despliega Edge Functions y buckets declarados en la configuración (este repositorio no tiene).
+- **Al hacer merge a `main`** (la rama de producción), si tienes activado «Deploy to production», Supabase aplica a tu base de producción las migraciones nuevas de `supabase/migrations`. Aquí son las de arriba: crean todas las tablas, políticas, funciones y el bucket `documentos`. También despliega Edge Functions y buckets declarados en la configuración (este repositorio no tiene).
 - **En producción no se carga `seed.sql`** y no se aplica la configuración de Auth o API de `config.jsonc`. Los datos de ejemplo los cargas tú si los quieres (paso 4).
 - **Ramas de vista previa:** si tienes Branching con «Automatic branching», cada rama de GitHub con cambios en `supabase/` crea una base aparte en Supabase que corre las migraciones y el seed. Cada rama de vista previa se cobra por uso (desde US$ 0,01344 por hora en el tamaño Micro) y no la cubre el tope de gasto, según la [página de uso de Branching](https://supabase.com/docs/guides/platform/manage-your-usage/branching). Las puedes borrar desde el panel cuando termines de revisar.
 - Si tu base de producción ya tuviera tablas con estos nombres, la primera migración falla y no se aplica nada.
@@ -68,7 +76,7 @@ En la integración (Project Settings > Integrations > GitHub), el «Working dire
 
 1. **Proyecto:** crea el proyecto en Supabase (ya lo hiciste) y enlázalo con este repositorio.
 2. **Migraciones:** se aplican solas al hacer merge a `main` si «Deploy to production» está activado. Sin la integración, puedes:
-   - pegar los tres archivos de `supabase/migrations` en el SQL Editor, en orden, o
+   - pegar los archivos de `supabase/migrations` en el SQL Editor, en orden, o
    - con la CLI: `npx supabase link --project-ref TU_REF` y `npx supabase db push`.
 3. **Auth:** en Authentication > URL Configuration, pon como Site URL la dirección donde abres el prototipo (por ejemplo `http://localhost:8080` o la de GitHub Pages) y agrégala en Redirect URLs. Ahí llegan los correos de confirmación de cuentas nuevas.
 4. **Datos de ejemplo (opcional):** pega `supabase/seed.sql` en el SQL Editor (o `npx supabase db push --include-seed`). Crea 36 cuentas de demostración, todas terminadas en `@walvo.test`, con una clave al azar que nadie conoce, porque este repositorio es público. Para poder entrar con ellas, ponles una clave tuya en el SQL Editor:

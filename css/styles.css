@@ -496,3 +496,52 @@ button.badge { cursor: pointer; font: inherit; font-size: .78rem; font-weight: 7
 button.badge:hover { border-color: var(--cobalto); }
 body.ocupado { cursor: progress; }
 body.ocupado button, body.ocupado input[type=submit] { pointer-events: none; opacity: .75; }
+
+/* ---------- Calendario de disponibilidad ---------- */
+.agenda { border: 1px solid var(--linea); border-radius: var(--r-md); padding: 14px; background: var(--papel); }
+.cal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.cal-mes { font-weight: 700; text-transform: capitalize; }
+.cal-sig svg { transform: rotate(180deg); }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.cal-dow { background: none; border: 0; padding: 4px 0; font: inherit; font-size: .8rem; font-weight: 700; color: var(--tinta-2); text-align: center; }
+.cal-grid.editor .cal-dow { cursor: pointer; border-radius: var(--r-sm); }
+.cal-grid.editor .cal-dow:hover { background: var(--cobalto-suave); color: var(--cobalto); }
+.cal-dia { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-height: 52px; padding: 5px 6px;
+  border: 1px solid var(--linea); border-radius: var(--r-sm); background: var(--papel); color: var(--tinta); font: inherit; text-align: left; cursor: pointer; }
+.cal-dia.vacio { visibility: hidden; }
+.cal-dia:disabled { cursor: default; opacity: .45; }
+.cal-dia:not(:disabled):hover { border-color: var(--cobalto); }
+.cal-dia.hoy .cal-num { text-decoration: underline; text-underline-offset: 3px; }
+.cal-dia.con-horario { background: var(--cobalto-suave); border-color: transparent; }
+.cal-dia.libre { background: var(--verde-suave); border-color: transparent; }
+.cal-dia.lleno { background: var(--rojo-suave); border-color: transparent; opacity: 1; }
+.cal-dia.sin { background: var(--papel-2); }
+.cal-dia.elegido { outline: 3px solid var(--cobalto); outline-offset: -1px; }
+.cal-num { font-weight: 700; font-size: .9rem; }
+.cal-rango { font-size: .68rem; line-height: 1.15; color: var(--tinta-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.cal-reservas { position: absolute; top: 4px; right: 4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px;
+  background: var(--amarillo); color: #172036; font-size: .7rem; font-weight: 700; line-height: 18px; text-align: center; }
+.agenda-panel { margin-top: 12px; padding: 12px; border-radius: var(--r-sm); background: var(--papel-2); }
+.agenda-campos { display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 10px; }
+.agenda-campos .field { margin-bottom: 10px; }
+.cal-leyenda { display: flex; flex-wrap: wrap; gap: 14px; margin: 10px 0 0; }
+.cal-leyenda .dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.dot.libre { background: var(--verde-suave); border: 1px solid var(--verde); }
+.dot.lleno { background: var(--rojo-suave); border: 1px solid var(--rojo); }
+.dot.sin { background: var(--papel-2); border: 1px solid var(--linea); }
+.horas { margin-top: 12px; }
+.horas-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; margin-top: 6px; }
+.hora-opt { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 38px; border: 1px solid var(--linea); border-radius: var(--r-sm);
+  font-weight: 700; font-size: .9rem; cursor: pointer; background: var(--papel); }
+.hora-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.hora-opt:has(input:checked) { background: var(--cobalto); border-color: var(--cobalto); color: #fff; }
+.hora-opt:has(input:focus-visible) { outline: 3px solid var(--amarillo); outline-offset: 1px; }
+.hora-opt.ocupada { cursor: default; background: var(--rojo-suave); border-color: transparent; color: var(--tinta-2); font-weight: 400; line-height: 1.1; }
+.hora-opt.ocupada small { font-size: .68rem; }
+.warn-text { color: var(--ambar); }
+@media (max-width: 560px) {
+  .agenda-campos { grid-template-columns: 1fr 1fr; }
+  .agenda-campos .field:last-child { grid-column: 1 / -1; }
+  .cal-dia { min-height: 44px; padding: 4px; }
+  .cal-rango { display: none; }
+}

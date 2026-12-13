@@ -35,3 +35,39 @@ test('promedio de calificación con dos decimales', () => {
 test('la unidad de cobro solo admite los valores del MER', () => {
   assert.deepEqual(Object.keys(R.UNIDADES).sort(), ['bloque_horas', 'clase', 'persona', 'servicio', 'tamano', 'unidad']);
 });
+
+test('unirRangos junta horarios que se tocan o se cruzan y los ordena', () => {
+  assert.deepEqual(R.unirRangos([['15:00', '18:00'], ['09:00', '12:00'], ['11:00', '13:00'], ['13:00', '14:00']]),
+    [['09:00', '14:00'], ['15:00', '18:00']]);
+  assert.deepEqual(R.unirRangos([]), []);
+});
+
+test('restarRango quita un tramo y deja lo demás', () => {
+  assert.deepEqual(R.restarRango([['09:00', '18:00']], '12:00', '14:00'), [['09:00', '12:00'], ['14:00', '18:00']]);
+  assert.deepEqual(R.restarRango([['09:00', '12:00']], '08:00', '13:00'), []);
+  assert.deepEqual(R.restarRango([['09:00', '12:00']], '13:00', '14:00'), [['09:00', '12:00']]);
+});
+
+test('horasDeInicio solo ofrece horas donde cabe el servicio completo', () => {
+  const horas = R.horasDeInicio([['10:00', '12:00']], 90);
+  assert.deepEqual(horas.map(h => h.hora), ['10:00', '10:30']);
+  assert.ok(horas.every(h => h.libre));
+});
+
+test('horasDeInicio marca ocupadas las horas que se cruzan con una reserva', () => {
+  const horas = R.horasDeInicio([['10:00', '13:00']], 60, [[R.minutos('11:00'), R.minutos('12:00')]]);
+  assert.deepEqual(horas.filter(h => h.libre).map(h => h.hora), ['10:00', '12:00']);
+  assert.deepEqual(horas.filter(h => !h.libre).map(h => h.hora), ['10:30', '11:00', '11:30']);
+});
+
+test('horasDeInicio no ofrece horas antes del mínimo de anticipación', () => {
+  const horas = R.horasDeInicio([['08:00', '12:00']], 60, [], R.minutos('10:15'));
+  assert.equal(horas[0].hora, '10:30');
+});
+
+test('cargoCancelacion cobra la mitad solo si estaba aceptado y faltan menos de 24 horas', () => {
+  assert.equal(R.cargoCancelacion(30000, true, 10), 15000);
+  assert.equal(R.cargoCancelacion(30001, true, 23.9), 15001);
+  assert.equal(R.cargoCancelacion(30000, true, 24), 0);
+  assert.equal(R.cargoCancelacion(30000, false, 2), 0);
+});
