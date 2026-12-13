@@ -71,3 +71,41 @@ test('cargoCancelacion cobra la mitad solo si estaba aceptado y faltan menos de 
   assert.equal(R.cargoCancelacion(30000, true, 24), 0);
   assert.equal(R.cargoCancelacion(30000, false, 2), 0);
 });
+
+/* ---------- motivos del reclamo de garantía ---------- */
+const fs = require('node:fs');
+const path = require('node:path');
+
+test('hay exactamente 5 motivos de garantía por cada una de las 5 categorías', () => {
+  assert.deepEqual(Object.keys(R.MOTIVOS_GARANTIA).sort(), ['aseo', 'auto', 'belleza', 'eventos', 'mascotas']);
+  for (const [cat, ms] of Object.entries(R.MOTIVOS_GARANTIA)) {
+    assert.equal(ms.length, 5, cat);
+    for (const m of ms) {
+      assert.match(m.codigo, new RegExp(`^${cat}_[a-z]+$`));
+      assert.ok(m.texto.length >= 3 && m.texto.length <= 120, m.codigo);
+    }
+  }
+  const codigos = Object.values(R.MOTIVOS_GARANTIA).flat().map(m => m.codigo);
+  assert.equal(new Set(codigos).size, 25);
+});
+
+test('textoMotivo y motivosDe', () => {
+  assert.equal(R.textoMotivo('auto_danos'), 'Mi vehículo quedó con rayas, golpes u otro daño');
+  assert.equal(R.textoMotivo('no_existe'), null);
+  assert.equal(R.textoMotivo(undefined), null);
+  assert.equal(R.motivosDe('mascotas').length, 5);
+  assert.deepEqual(R.motivosDe('otra'), []);
+});
+
+test('los motivos de la migración son los mismos de js/reglas.js', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261213190000_motivos_garantia.sql'), 'utf8');
+  const filas = [...sql.matchAll(/\('([a-z_]+)', '([a-z]+)', (\d+), '((?:[^']|'')*)'\)/g)]
+    .map(([, codigo, cat, orden, texto]) => ({ codigo, cat, orden: Number(orden), texto: texto.replace(/''/g, "'") }));
+  const esperado = Object.entries(R.MOTIVOS_GARANTIA).flatMap(([cat, ms]) => ms.map((m, i) => ({ codigo: m.codigo, cat, orden: i + 1, texto: m.texto })));
+  assert.deepEqual(filas, esperado);
+});
+
+test('cada motivo de garantía aparece en los términos y condiciones', () => {
+  const doc = fs.readFileSync(path.join(__dirname, '../docs/terminos-y-condiciones.md'), 'utf8');
+  for (const m of Object.values(R.MOTIVOS_GARANTIA).flat()) assert.ok(doc.includes(`\`${m.codigo}\``), m.codigo);
+});

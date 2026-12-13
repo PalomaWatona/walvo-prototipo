@@ -5,6 +5,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import vm from 'node:vm';
+import { createRequire } from 'node:module';
 
 const raiz = new URL('..', import.meta.url);
 let codigo = readFileSync(new URL('js/data.js', raiz), 'utf8');
@@ -96,6 +97,12 @@ sql(`insert into comunas (id, nombre, region) values\n${D.COMUNAS.map(c => `  ($
 sql(`insert into categorias (nombre, slug, descripcion) values\n${D.CATEGORIAS.map(c => `  (${q(c.nombre)}, ${q(c.id)}, ${q(c.desc)})`).join(',\n')};\n`);
 
 const cat = id => `(select id from categorias where slug = ${q(id)})`;
+
+// Motivos del reclamo de garantía (js/reglas.js). La migración 20261213190000 ya los carga si las
+// categorías existían; aquí se cargan para las bases que reciben las categorías con este seed.
+const REGLAS = createRequire(import.meta.url)('../js/reglas.js');
+sql(`insert into motivos_garantia (codigo, categoria_id, orden, texto) values\n${Object.entries(REGLAS.MOTIVOS_GARANTIA)
+  .flatMap(([c, ms]) => ms.map((m, i) => `  (${q(m.codigo)}, ${cat(c)}, ${i + 1}, ${q(m.texto)})`)).join(',\n')}\non conflict (codigo) do nothing;\n`);
 const pid = id => uuid('prestador:' + id);
 const sid = id => uuid('servicio:' + id);
 
@@ -174,8 +181,8 @@ const mensajes = solicitudes.flatMap(r => r.mensajes.filter(m => m.autor !== 'si
 sql(`insert into mensajes (solicitud_id, emisor_id, texto, contiene_contacto, creado_en) values\n${mensajes.map(({ r, m }) =>
   `  (${q(r.uid)}, ${q(m.autor === 'cliente' ? clienteDe(r).id : usuarioPrestador[r.prestadorId].id)}, ${q(m.texto)}, ${m.marcado ? 'true' : 'false'}, ${momento(m.fecha)})`).join(',\n')};\n`);
 const reclamos = solicitudes.filter(r => r.reclamo);
-sql(`insert into reportes (solicitud_id, autor_id, tipo, motivo, creado_en) values\n${reclamos.map(r =>
-  `  (${q(r.uid)}, ${q(clienteDe(r).id)}, 'reclamo_garantia', ${q(r.reclamo.texto)}, ${momento(r.reclamo.fecha)})`).join(',\n')};\n`);
+sql(`insert into reportes (solicitud_id, autor_id, tipo, motivo, motivo_garantia, creado_en) values\n${reclamos.map(r =>
+  `  (${q(r.uid)}, ${q(clienteDe(r).id)}, 'reclamo_garantia', ${q(r.reclamo.texto)}, ${q(r.reclamo.motivo)}, ${momento(r.reclamo.fecha)})`).join(',\n')};\n`);
 // Horarios de atención de los próximos días, según el día de la semana de cada servicio. Un día en que el
 // prestador ya tiene una reserva activa también se abre, para que esa hora se vea ocupada en el calendario.
 sql(`-- Horarios disponibles de ejemplo (las mismas reglas que js/data.js usa sin Supabase).

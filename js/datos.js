@@ -208,9 +208,10 @@ const Local = {
   },
   async llegada(r) { setEstado(r, 'En curso'); },
   async confirmarCodigo(r, codigo) { if (codigo !== r.codigo) return false; confirmarLocal(r); return true; },
-  async reclamar(r, texto) {
-    r.reclamo = { texto, fecha: new Date().toISOString() };
-    setEstado(r, 'En disputa', 'Reclamo de garantía del cliente.');
+  async reclamar(r, motivo, texto) {
+    if (!REGLAS.motivosDe(SERVICIOS.find(x => x.id === r.servicioId)?.cat).some(m => m.codigo === motivo)) throw new Error('Elige el motivo del reclamo de la lista');
+    r.reclamo = { motivo, texto, fecha: new Date().toISOString() };
+    setEstado(r, 'En disputa', `Reclamo de garantía del cliente: ${REGLAS.textoMotivo(motivo)}.`);
   },
   async resolver(r, res) {
     const d = REGLAS.desglose(r.monto);
@@ -387,7 +388,7 @@ const Nube = {
         garantias (vence_en, estado, resolucion, monto_retenido),
         solicitud_eventos (n, a_estado, nota, creado_en),
         mensajes (n, emisor_id, texto, contiene_contacto, creado_en),
-        reportes (tipo, motivo, resolucion, creado_en),
+        reportes (tipo, motivo, motivo_garantia, resolucion, creado_en),
         resenas (solicitud_id),
         codigos_confirmacion (codigo)`).order('creado_en', { ascending: false })),
       this.q(sb.from('contrapartes').select('id, nombre')),
@@ -449,7 +450,7 @@ const Nube = {
         { autor: m.emisor_id === s.cliente_id ? 'cliente' : 'prestador', texto: m.texto, fecha: m.creado_en, marcado: m.contiene_contacto },
         ...(m.contiene_contacto ? [{ autor: 'sistema', texto: AVISO_CONTACTO, fecha: m.creado_en }] : []),
       ]),
-      reclamo: reclamo ? { texto: reclamo.motivo, fecha: reclamo.creado_en } : null,
+      reclamo: reclamo ? { motivo: reclamo.motivo_garantia, texto: reclamo.motivo, fecha: reclamo.creado_en } : null,
       resolucion: reclamo?.resolucion || gar?.resolucion || null,
       reembolso: gar?.estado === 'ejecutada' && s.estado === 'cerrado' ? gar.monto_retenido : null,
       cargoCancelacion: s.cargo_cancelacion_clp,
@@ -465,7 +466,7 @@ const Nube = {
   cancelar(r) { return this.rpc('cancelar_solicitud', { p_id: r.id }); },
   llegada(r) { return this.rpc('marcar_llegada', { p_id: r.id }); },
   confirmarCodigo(r, codigo) { return this.rpc('confirmar_codigo', { p_id: r.id, p_codigo: codigo }); },
-  reclamar(r, texto) { return this.rpc('reclamar_garantia', { p_id: r.id, p_texto: texto }); },
+  reclamar(r, motivo, texto) { return this.rpc('reclamar_garantia', { p_id: r.id, p_motivo: motivo, p_texto: texto }); },
   resolver(r, res) { return this.rpc('resolver_reclamo', { p_id: r.id, p_resultado: res }); },
   mensaje(r, texto) { return this.rpc('enviar_mensaje', { p_id: r.id, p_texto: texto }); },
   calificar(r, puntaje, comentario) {
