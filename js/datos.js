@@ -6,17 +6,23 @@
 const STORE = 'walvo-prototipo-v1';
 const AVISO_CONTACTO = 'Por tu seguridad, no se comparten datos de contacto antes del primer servicio. Los pagos fuera de Walvo no tienen garantía.';
 
-// Dos entradas al mismo sitio:
-// - index.html es el link principal, solo para clientes. Ahí se postula como prestador con un formulario.
-// - prestadores.html (window.WALVO_PORTAL = 'prestador') es el acceso de prestadores. Solo entra una cuenta que un
-//   administrador aprobó (o un técnico de una empresa aprobada). Cada entrada guarda su propia sesión.
-const PORTAL = window.WALVO_PORTAL === 'prestador' ? 'prestador' : 'cliente';
+// Una sola página con dos formas de entrar, que se eligen en el cuadro para entrar:
+// - como cliente: buscar, contratar, pagar y seguir servicios. Ahí se postula como prestador con un formulario.
+// - como prestador de servicios: solo pasa una cuenta que un administrador aprobó (o un técnico de una empresa
+//   aprobada). Cualquier otra cuenta queda fuera y se le cierra la sesión.
+// PORTAL es la forma con que entró la persona; este navegador la recuerda hasta que sale.
+const CLAVE_ENTRADA = 'walvo-entrada';
+let PORTAL = localStorage.getItem(CLAVE_ENTRADA) === 'prestador' ? 'prestador' : 'cliente';
+function fijarEntrada(perfil) {
+  PORTAL = perfil === 'prestador' ? 'prestador' : 'cliente';
+  if (PORTAL === 'prestador') localStorage.setItem(CLAVE_ENTRADA, PORTAL); else localStorage.removeItem(CLAVE_ENTRADA);
+}
 // Al abrir el enlace para crear o recuperar la clave, Supabase pone "type=recovery" en la dirección.
 // Se lee antes de que supabase-js la limpie, para mostrar la pantalla de "Crea tu clave".
 let ENLACE_CLAVE = /[#&?]type=(recovery|invite)\b/.test(location.href);
-// Cada entrada recuerda su propia vista.
-const CLAVE_ROL = PORTAL === 'prestador' ? 'walvo-rol-prestador' : 'walvo-rol';
-// En SESION, con Supabase: perfil es la entrada que se abrió ('cliente' o 'prestador') y accesoPrestador dice si la
+// Cada forma de entrar recuerda su propia vista.
+const claveRol = () => PORTAL === 'prestador' ? 'walvo-rol-prestador' : 'walvo-rol';
+// En SESION, con Supabase: perfil es cómo entró la persona ('cliente' o 'prestador') y accesoPrestador dice si la
 // cuenta es de un prestador aprobado por Walvo (o de uno de sus técnicos).
 
 // Quién está usando el prototipo y qué vistas puede abrir.
@@ -184,7 +190,7 @@ const Local = {
     if (!S.movimientos || !S.recargas) Object.assign(S, saldoSeed());   // datos guardados antes de que existiera el saldo
     Object.assign(SESION, { modo: 'local', usuario: { id: CLIENTE_ACTUAL.id, nombre: CLIENTE_ACTUAL.nombre }, esAdmin: true,
       prestadorId: PRESTADOR_ACTUAL, accesoPrestador: true, roles: ['cliente', 'prestador', 'admin'] });
-    if (PORTAL === 'prestador' && S.rol === 'cliente') S.rol = 'prestador';
+    fijarEntrada('cliente');   // en el modo de demostración se cambia de vista con el selector de arriba
     for (const p of PRESTADORES) {
       p.ratingBase ??= p.rating; p.resenasBase ??= p.resenas;
       p.estado = 'aprobado';
@@ -382,11 +388,9 @@ const Nube = {
 
   async iniciar() {
     const { supabaseUrl, supabaseAnonKey } = window.WALVO_CONFIG;
-    // El acceso de prestadores guarda su sesión aparte: entrar como cliente en el link principal no abre el panel de prestador.
-    this.sb = window.supabase.createClient(supabaseUrl, supabaseAnonKey,
-      PORTAL === 'prestador' ? { auth: { storageKey: 'walvo-prestadores-auth' } } : {});
+    this.sb = window.supabase.createClient(supabaseUrl, supabaseAnonKey);
     SESION.modo = 'supabase';
-    S.rol = localStorage.getItem(CLAVE_ROL);   // sin rol guardado, la vista de la entrada que se abrió
+    S.rol = localStorage.getItem(claveRol());   // sin rol guardado, la vista de la forma con que entró
     const { data, error } = await this.sb.auth.getSession();
     if (error) throw error;
     await this.cargarSesion(data.session);
@@ -404,9 +408,10 @@ const Nube = {
   },
   rpc(nombre, args) { return this.q(this.sb.rpc(nombre, args)); },
 
-  // En el link principal todos entran como clientes. En el acceso de prestadores solo ven su panel las cuentas
-  // aprobadas por Walvo. El administrador suma su panel en el link principal.
+  // Como cliente se ve lo de cliente (y el administrador suma su panel). Como prestador solo ven su panel las cuentas
+  // aprobadas por Walvo. Sin sesión, la próxima vez se entra de nuevo eligiendo cómo.
   async cargarSesion(session) {
+    if (!session) fijarEntrada('cliente');
     Object.assign(SESION, { usuario: null, perfil: PORTAL, esAdmin: false, prestadorId: null, tecnicoDe: null, accesoPrestador: false,
       documentos: [], roles: [PORTAL] });
     if (session) {
@@ -416,18 +421,20 @@ const Nube = {
       // Se lee siempre: como cliente sirve para no ofrecerle contratar sus propios servicios.
       const mios = await this.rpc('mis_prestadores');
       SESION.prestadorId = (mios || [])[0] ?? null;
-      if (!SESION.prestadorId && PORTAL === 'prestador') {
+      let tecnicoDe = null;
+      if (!SESION.prestadorId) {
         const trabajo = await this.q(this.sb.from('empresa_miembros').select('empresa_id')
           .eq('usuario_id', SESION.usuario.id).eq('rol', 'tecnico').eq('activo', true).limit(1));
-        SESION.tecnicoDe = trabajo[0]?.empresa_id ?? null;
+        tecnicoDe = trabajo[0]?.empresa_id ?? null;
       }
-      // Al acceso de prestadores solo entra un prestador que Walvo aprobó (o que está suspendido, para que vea su estado).
+      if (PORTAL === 'prestador') SESION.tecnicoDe = tecnicoDe;
+      // Como prestador solo entra uno que Walvo aprobó (o que está suspendido, para que vea su estado).
       let aprobado = false;
-      if (SESION.prestadorId && PORTAL === 'prestador') {
+      if (SESION.prestadorId) {
         const yoPrestador = await this.q(this.sb.from('prestadores').select('estado_verificacion').eq('id', SESION.prestadorId).maybeSingle());
         aprobado = ['aprobado', 'suspendido'].includes(yoPrestador?.estado_verificacion);
       }
-      SESION.accesoPrestador = aprobado || !!SESION.tecnicoDe;
+      SESION.accesoPrestador = aprobado || !!tecnicoDe;
       SESION.roles = PORTAL === 'cliente' && SESION.esAdmin ? ['admin', 'cliente'] : [PORTAL];
     }
     if (!SESION.roles.includes(S.rol)) S.rol = SESION.roles[0];
@@ -619,8 +626,8 @@ const Nube = {
     return data;
   },
   // Aprobar crea la cuenta del prestador (si no existe) y su perfil aprobado; ver supabase/functions/aprobar-postulacion.
-  aprobarPostulacion(id) { return this.funcion('aprobar-postulacion', { id, portal: urlPortalPrestadores() }); },
-  nuevoEnlace(id) { return this.funcion('aprobar-postulacion', { id, portal: urlPortalPrestadores(), nuevoEnlace: true }); },
+  aprobarPostulacion(id) { return this.funcion('aprobar-postulacion', { id, portal: urlDelSitio() }); },
+  nuevoEnlace(id) { return this.funcion('aprobar-postulacion', { id, portal: urlDelSitio(), nuevoEnlace: true }); },
   rechazarPostulacion(id, motivo) { return this.rpc('rechazar_postulacion', { p_id: id, p_motivo: motivo || null }); },
   // Mientras la postulación está pendiente, el prestador puede subir los documentos que le falten.
   async subirDocumento(prestadorId, tipo, archivo) {
@@ -659,29 +666,39 @@ const Nube = {
     return data.signedUrl;
   },
 
-  // Cada entrada tiene su propio inicio de sesión. En el acceso de prestadores, una cuenta sin aprobar no pasa.
-  async entrar(correo, clave) {
+  // perfil es la opción que se eligió al entrar. Como prestador, una cuenta sin aprobar no pasa: se le cierra la sesión.
+  async entrar(correo, clave, perfil = 'cliente') {
     const data = await this.q(this.sb.auth.signInWithPassword({ email: correo, password: clave }));
+    fijarEntrada(perfil);
     S.rol = PORTAL;
     await this.cargarSesion(data.session);
     if (PORTAL === 'prestador' && !SESION.accesoPrestador) {
       await this.salir();
       throw new Error('SIN_ACCESO_PRESTADOR');
     }
-    localStorage.setItem(CLAVE_ROL, S.rol);
+    localStorage.setItem(claveRol(), S.rol);
   },
   // Solo en el link principal: las cuentas nuevas son de cliente.
   async registrar(nombre, correo, clave) {
     const data = await this.q(this.sb.auth.signUp({ email: correo, password: clave,
       options: { data: { nombre }, emailRedirectTo: location.origin + location.pathname } }));
+    fijarEntrada('cliente');
     S.rol = 'cliente';
-    if (data.session) { await this.cargarSesion(data.session); localStorage.setItem(CLAVE_ROL, S.rol); }
+    if (data.session) { await this.cargarSesion(data.session); localStorage.setItem(claveRol(), S.rol); }
     return !!data.session;   // false: Supabase pide confirmar el correo antes de entrar
   },
-  // Con el enlace del correo (o el que le pasó el administrador) la persona elige su clave.
+  // Con el enlace del correo (o el que le pasó el administrador) la persona elige su clave. Si es un prestador
+  // aprobado (el enlace de aprobación llega aquí), queda dentro como prestador; si no, como cliente.
   async crearClave(clave) {
     await this.q(this.sb.auth.updateUser({ password: clave }));
     ENLACE_CLAVE = false;
+    if (PORTAL === 'cliente' && SESION.accesoPrestador) {
+      fijarEntrada('prestador');
+      S.rol = 'prestador';
+      const { data } = await this.sb.auth.getSession();
+      await this.cargarSesion(data.session);
+      localStorage.setItem(claveRol(), S.rol);
+    }
   },
   // Manda un enlace para cambiar la clave. Llega con el correo de Supabase Auth (ver README: correo propio).
   olvideClave(correo) {
@@ -689,13 +706,14 @@ const Nube = {
   },
   async salir() {
     await this.q(this.sb.auth.signOut());
-    localStorage.removeItem(CLAVE_ROL);
+    localStorage.removeItem(claveRol());
     await this.cargarSesion(null);
   },
 };
 
-// Dirección del acceso de prestadores, junto al link principal (en GitHub Pages: .../walvo-prototipo/prestadores.html).
-const urlPortalPrestadores = () => new URL('prestadores.html', location.href).href;
+// Dirección de la página, sin la parte después de # (en GitHub Pages: .../walvo-prototipo/). Ahí llega el enlace
+// para crear la clave y ahí entra el prestador.
+const urlDelSitio = () => location.origin + location.pathname;
 
 /* ---------- elección del modo ---------- */
 const configurado = () => {
