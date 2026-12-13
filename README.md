@@ -21,12 +21,12 @@ En modo local se cambia de rol con el selector «Ver como» y «Reiniciar datos�
 
 Con Supabase el sitio tiene dos links:
 
-- **Link principal (`index.html`), solo para clientes.** Ahí se entra o se crea una cuenta de cliente para buscar, contratar, pagar y seguir servicios. No hay forma de entrar como prestador desde ahí. El administrador (`usuarios.es_admin`) también entra por este link y suma su panel.
+- **Link principal (`index.html`), solo para clientes.** Ahí se entra o se crea una cuenta de cliente para buscar, contratar, pagar y seguir servicios. En el cuadro para entrar se elige «Cliente» o «Prestador de servicios»: la opción de prestador no deja entrar ahí mismo, solo lleva al acceso de prestadores (o al formulario de postulación, para quien aún no es prestador). El administrador (`usuarios.es_admin`) también entra por este link y suma su panel.
 - **Acceso de prestadores (`prestadores.html`).** Solo entran cuentas que Walvo aprobó: un prestador aprobado (o suspendido, para que vea su estado) y los técnicos de una empresa aprobada. Cualquier otra cuenta que intente entrar ahí queda fuera y se le cierra la sesión. Esta entrada guarda su sesión aparte de la del link principal.
 
 Cómo llega alguien a ser prestador:
 
-1. En el link principal, en «Para profesionales» o en el cuadro para entrar («¿Quieres ofrecer tus servicios? Postula como prestador»), llena el formulario: tipo de cuenta, nombre o razón social, RUT, nombre de contacto, correo, teléfono, categorías, comunas, experiencia y documentos. No necesita cuenta.
+1. En el link principal, en «Para profesionales» o en el cuadro para entrar (opción «Prestador de servicios», «¿Todavía no eres prestador de Walvo? Postula como prestador»), llena el formulario: tipo de cuenta, nombre o razón social, RUT, nombre de contacto, correo, teléfono, categorías, comunas, experiencia y documentos. No necesita cuenta.
 2. La postulación queda **pendiente** en la tabla `postulaciones` y los documentos en el bucket privado `postulaciones`. Al administrador le llega un correo de aviso (Edge Function `avisar-postulacion`).
 3. El administrador la revisa en Verificaciones. Al aprobarla (Edge Function `aprobar-postulacion`), Walvo crea la cuenta con el correo de la postulación como usuario, crea el perfil de prestador aprobado con sus categorías y comunas, y le manda al prestador un enlace para que **él mismo cree su clave**. Si el correo al prestador no está configurado, el panel muestra el enlace para que el administrador se lo mande. Si el correo ya tenía una cuenta de cliente con clave, se usa esa misma cuenta y entra con su clave de siempre.
 4. Con su clave, el prestador entra por `prestadores.html` y ve su panel: solicitudes, cobros, equipo y servicios.

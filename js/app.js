@@ -1025,14 +1025,31 @@ function abrirPago(datos) {
 }
 
 /* ---------- entrar o crear cuenta (solo con Supabase) ---------- */
-// En el link principal se entra y se crea cuenta solo como cliente. Para ofrecer servicios se envía el formulario
-// de postulación; los prestadores aprobados entran por prestadores.html.
+// Al entrar se elige cómo: como cliente (este formulario) o como prestador de servicios. La opción de prestador no
+// crea acceso nuevo: solo lleva a prestadores.html, donde entran únicamente los prestadores que Walvo aprobó.
+// Quien todavía no es prestador envía el formulario de postulación.
 function abrirLogin(modo = 'entrar', perfil = 'cliente', correo = '') {
   const nuevo = modo === 'registrar';
+  const comoPrestador = perfil === 'prestador';
   const m = $('#modal');
-  m.innerHTML = `<form class="modal-body" data-form="${modo}" method="dialog">
-    <div class="modal-head"><h2 style="margin:0">${nuevo ? 'Crea tu cuenta de cliente' : 'Entra como cliente'}</h2><button type="button" class="icon-btn" data-action="cerrar-modal" aria-label="Cerrar">${ico('x')}</button></div>
-    <p class="muted small" style="margin:0 0 14px">Para contratar servicios en Walvo.</p>
+  const opcion = (p, texto) => `<button type="button" class="chip${perfil === p ? ' active' : ''}" data-action="${nuevo ? 'registro' : 'entrar'}"
+      data-perfil="${p}" role="radio" aria-checked="${perfil === p}">${texto}</button>`;
+  const selector = `<div class="chips login-perfil" role="radiogroup" aria-label="Cómo quieres entrar">
+      ${opcion('cliente', 'Cliente')}${opcion('prestador', 'Prestador de servicios')}</div>`;
+  const cabeza = titulo => `<div class="modal-head"><h2 style="margin:0">${titulo}</h2><button type="button" class="icon-btn" data-action="cerrar-modal" aria-label="Cerrar">${ico('x')}</button></div>`;
+  m.innerHTML = comoPrestador
+    ? `<div class="modal-body">
+    ${cabeza('Entra como prestador')}
+    ${selector}
+    <p class="muted small" style="margin:14px 0">Los prestadores aprobados por Walvo entran por el acceso de prestadores, con el correo con que postularon y la clave que crearon con el enlace que les enviamos.</p>
+    <a class="btn primary block" href="${esc(urlPortalPrestadores())}">Ir al acceso de prestadores</a>
+    <div class="note" style="margin-top:16px;text-align:center">¿Todavía no eres prestador de Walvo?
+      <a href="#/ofrecer" data-action="ir-postular">Postula como prestador</a></div>
+  </div>`
+    : `<form class="modal-body" data-form="${modo}" method="dialog">
+    ${cabeza(nuevo ? 'Crea tu cuenta de cliente' : 'Entra como cliente')}
+    ${selector}
+    <p class="muted small" style="margin:14px 0">Para contratar servicios en Walvo.</p>
     ${nuevo ? `<label class="field"><span>Nombre y apellido</span><input name="nombre" required autocomplete="name"></label>` : ''}
     <label class="field"><span>Correo</span><input name="correo" type="email" required autocomplete="email" value="${esc(correo)}"></label>
     <label class="field"><span>Clave</span><input name="clave" type="password" required minlength="8" autocomplete="${nuevo ? 'new-password' : 'current-password'}"></label>
@@ -1041,14 +1058,12 @@ function abrirLogin(modo = 'entrar', perfil = 'cliente', correo = '') {
       ? '¿Ya tienes cuenta? <button type="button" class="link-btn" data-action="entrar">Entra aquí</button>'
       : '¿Primera vez en Walvo? <button type="button" class="link-btn" data-action="registro">Crea tu cuenta</button>'}
       ${nuevo ? '' : '<br><button type="button" class="link-btn" data-action="olvide-clave">Olvidé mi clave</button>'}</p>
-    <div class="note" style="margin-top:16px;text-align:center">¿Quieres ofrecer tus servicios?
-      <a href="#/ofrecer" data-action="ir-postular">Postula como prestador</a></div>
   </form>`;
   if (!m.open) m.showModal();
-  m.querySelector(nuevo ? 'input[name="nombre"]' : correo ? 'input[name="clave"]' : 'input[name="correo"]').focus();
+  m.querySelector(comoPrestador ? '.login-perfil .active' : nuevo ? 'input[name="nombre"]' : correo ? 'input[name="clave"]' : 'input[name="correo"]').focus();
 }
-// Ya no se elige perfil al entrar: el link principal es solo para clientes.
-const perfilDe = () => 'cliente';
+// Qué opción se eligió en el selector de la ventana para entrar; por defecto, cliente.
+const perfilDe = el => el?.dataset?.perfil === 'prestador' ? 'prestador' : 'cliente';
 
 /* ---------- acciones ---------- */
 const NADA = Symbol('sin cambios');   // la acción no cambió datos: no hace falta recargar

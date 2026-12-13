@@ -368,6 +368,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--cobalto); }
 }
 .chip:hover { border-color: var(--tinta); }
 .chip.active { background: var(--tinta); color: var(--papel); border-color: var(--tinta); }
+.login-perfil .chip { flex: 1; justify-content: center; cursor: pointer; font-family: inherit; }
 .filters h3 { font-size: .9rem; margin: 20px 0 8px; }
 .filters h3:first-child { margin-top: 0; }
 .list-plain { margin: 0; padding: 0; list-style: none; }
