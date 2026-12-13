@@ -1,10 +1,7 @@
-// Walvo · prototipo web (HTML, CSS y JavaScript sin dependencias).
-// Los datos se guardan en el navegador (localStorage) para poder probar los flujos completos.
+// Walvo · prototipo web (HTML, CSS y JavaScript, sin paso de compilación).
+// Los datos vienen de js/datos.js: Supabase si hay configuración, o el navegador (localStorage) si no.
 
-const COMISION = 0.12;      // comisión de Walvo por servicio
-const RETENCION = 0.15;     // retención de garantía
-const DIAS_GARANTIA = 14;
-const STORE = 'walvo-prototipo-v1';
+const { COMISION, RETENCION, DIAS_GARANTIA, HORAS_PARA_ACEPTAR } = REGLAS;
 const FLUJO = ['Pagado', 'Aceptado', 'En curso', 'Confirmado', 'Garantía vigente', 'Cerrado'];
 const HORAS = ['08:00', '09:00', '10:00', '11:00', '12:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00'];
 
@@ -20,13 +17,22 @@ const fMomento = iso => { const d = new Date(iso); return `${fFecha(d.toISOStrin
 const iniciales = n => n.replace(/(SpA|Ltda\.?|Dra?\.)/g, '').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase();
 const estrellas = r => '★'.repeat(Math.round(r)) + '☆'.repeat(5 - Math.round(r));
 
-const prestador = id => PRESTADORES.find(p => p.id === id);
-const servicio = id => SERVICIOS.find(s => s.id === id);
-const categoria = id => CATEGORIAS.find(c => c.id === id);
-const desglose = monto => {
-  const comision = Math.round(monto * COMISION), retencion = Math.round(monto * RETENCION);
-  return { monto, comision, retencion, neto: monto - comision - retencion };
-};
+const buscarPrestador = id => PRESTADORES.find(p => p.id === id);
+const buscarServicio = id => SERVICIOS.find(s => s.id === id);
+const prestador = id => buscarPrestador(id) || { id, nombre: 'Prestador no disponible', tipo: 'independiente', rut: '—', rating: 0,
+  resenas: 0, desde: '', comunas: [], color: '#64748B', bio: '', equipo: [], tecnicos: [], nTecnicos: 0, estado: 'suspendido' };
+const servicio = id => buscarServicio(id) || { id, prestadorId: null, cat: CATEGORIAS[0]?.id, nombre: 'Servicio no disponible',
+  precio: 0, unidad: 'servicio', duracionMin: null, incluye: [] };
+const categoria = id => CATEGORIAS.find(c => c.id === id) || { id: 'aseo', nombre: 'Servicio', desc: '' };
+// Catálogo público: servicios activos de prestadores verificados.
+const catalogo = () => SERVICIOS.filter(s => s.activo !== false && (buscarPrestador(s.prestadorId)?.estado ?? 'aprobado') === 'aprobado');
+const desgloseDe = r => REGLAS.desglose(r.monto, r.comision, r.retencion);
+const unidadTexto = s => REGLAS.UNIDADES[s.unidad] || s.unidad;
+const duracionTexto = min => !min ? 'Variable' : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${min % 60} min` : ''}`;
+const numeroPedido = r => parseInt(String(r.numero).replace(/\D/g, ''), 10) || 0;
+const inicioDe = r => r.inicio ? new Date(r.inicio) : new Date(`${r.fecha}T${r.hora}:00`);
+const horasHasta = r => (inicioDe(r).getTime() - Date.now()) / 3600e3;
+const enNube = () => SESION.modo === 'supabase';
 
 /* ---------- íconos (trazos propios, 24 × 24) ---------- */
 const ICO = {
@@ -53,25 +59,6 @@ const ICO = {
 const ico = (n, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[n]}</svg>`;
 const tinte = cat => `style="--tint:var(--t-${cat})"`;
 
-/* ---------- estado ---------- */
-function estadoInicial() {
-  return { rol: 'cliente', reservas: reservasSeed(), postulaciones: postulacionesSeed(), resenas: RESENAS_SEED.slice(), seq: 1006 };
-}
-function cargar() {
-  try {
-    const s = JSON.parse(localStorage.getItem(STORE));
-    if (s && Array.isArray(s.reservas)) return s;
-  } catch (e) { /* datos dañados: se reinicia */ }
-  return estadoInicial();
-}
-let S = cargar();
-const guardar = () => localStorage.setItem(STORE, JSON.stringify(S));
-
-function setEstado(r, estado, nota) {
-  r.estado = estado;
-  r.historial.push({ estado, fecha: new Date().toISOString(), ...(nota ? { nota } : {}) });
-}
-
 /* ---------- piezas comunes ---------- */
 function toast(texto, malo = false) {
   const t = $('#toast');
@@ -84,7 +71,7 @@ const ir = hash => { if (location.hash === hash) render(); else location.hash = 
 
 const BADGE_ESTADO = {
   'Pagado': 'info', 'Aceptado': 'info', 'En curso': 'warn', 'Confirmado': 'ok', 'Garantía vigente': 'ok',
-  'Cerrado': '', 'Rechazado': 'bad', 'Cancelado': 'bad', 'Reembolsado': 'bad', 'En disputa': 'bad',
+  'Cerrado': '', 'Rechazado': 'bad', 'Vencido': 'bad', 'Cancelado': 'bad', 'Reembolsado': 'bad', 'En disputa': 'bad',
 };
 const badgeEstado = e => `<span class="badge ${BADGE_ESTADO[e] ?? ''}">${esc(e)}</span>`;
 
@@ -94,7 +81,9 @@ function avatar(p, lg = false) {
 function selloPrestador(p) {
   return `<span class="badge ver">${ico('shield')} Verificado</span><span class="badge ${p.tipo === 'empresa' ? 'emp' : ''}">${p.tipo === 'empresa' ? 'Empresa' : 'Independiente'}</span>`;
 }
-const notaRating = p => `<span class="rating"><span class="star">★</span> ${dec(p.rating)} <span>(${p.resenas} reseñas)</span></span>`;
+const notaRating = p => p.resenas
+  ? `<span class="rating"><span class="star">★</span> ${dec(p.rating)} <span>(${p.resenas} reseña${p.resenas === 1 ? '' : 's'})</span></span>`
+  : '<span class="rating"><span>Nuevo en Walvo</span></span>';
 
 function tarjetaServicio(s) {
   const p = prestador(s.prestadorId), c = categoria(s.cat);
@@ -102,8 +91,8 @@ function tarjetaServicio(s) {
     <span class="svc-cat" ${tinte(c.id)}>${ico(c.id)} ${esc(c.nombre)}</span>
     <span class="svc-body">
       <span class="title">${esc(s.nombre)}</span>
-      <span class="svc-price"><span class="price">${fmt(s.precio)}</span><span class="muted small">${esc(s.unidad)}</span></span>
-      <span class="tags">${selloPrestador(p)}<span class="badge">${ico('clock')} ${esc(s.duracion)}</span></span>
+      <span class="svc-price"><span class="price">${fmt(s.precio)}</span><span class="muted small">${esc(unidadTexto(s))}</span></span>
+      <span class="tags">${selloPrestador(p)}<span class="badge">${ico('clock')} ${esc(duracionTexto(s.duracionMin))}</span></span>
     </span>
     <span class="svc-foot"><span class="prov">${avatar(p)}<span><span class="prov-name">${esc(p.nombre)}</span>${notaRating(p)}</span></span></span>
   </a>`;
@@ -122,12 +111,30 @@ function pintarNav(ruta) {
     const activo = h === '#/' ? ruta === '/' : ('#' + ruta).startsWith(h);
     return `<a href="${h}"${activo ? ' class="active" aria-current="page"' : ''}>${t}</a>`;
   }).join('');
+  const nombreRol = { cliente: 'Cliente', admin: 'Administrador',
+    prestador: prestador(SESION.prestadorId).tipo === 'independiente' ? 'Prestador' : 'Empresa prestadora' };
+  $('#rol').innerHTML = SESION.roles.map(r => `<option value="${r}">${nombreRol[r]}</option>`).join('');
   $('#rol').value = S.rol;
+  $('.role-switch').hidden = SESION.roles.length < 2;
 }
+
+// Cabecera: modo de datos y sesión de Supabase.
+function pintarCuenta() {
+  const nube = enNube();
+  $('#modo-datos').textContent = nube
+    ? 'Prototipo conectado a Supabase. Los pagos son simulados.'
+    : 'Prototipo de demostración con datos ficticios guardados en este navegador. No se hacen pagos reales.';
+  $('[data-action="reiniciar"]').hidden = nube;
+  $('#cuenta').innerHTML = !nube ? ''
+    : SESION.usuario
+      ? `<span class="cuenta-nombre" title="${esc(SESION.usuario.correo || '')}">${ico('user')} ${esc(SESION.usuario.nombre.split(' ')[0])}</span><button class="btn sm" data-action="salir">Salir</button>`
+      : '<button class="btn sm primary" data-action="entrar">Entrar</button>';
+}
+const pedirSesion = texto => `<div class="card empty">${ico('lock')}<p>${texto}</p><button class="btn primary" data-action="entrar">Entrar o crear cuenta</button></div>`;
 
 /* ---------- vistas: cliente ---------- */
 function vistaInicio() {
-  const destacados = [...SERVICIOS].sort((a, b) => prestador(b.prestadorId).rating - prestador(a.prestadorId).rating).slice(0, 6);
+  const destacados = catalogo().sort((a, b) => prestador(b.prestadorId).rating - prestador(a.prestadorId).rating).slice(0, 6);
   return `
   <section class="hero">
     <div>
@@ -192,7 +199,7 @@ function vistaInicio() {
 
 function vistaServicios(q) {
   const orden = q.orden || 'rating';
-  let lista = SERVICIOS.filter(s => {
+  let lista = catalogo().filter(s => {
     const p = prestador(s.prestadorId);
     if (q.cat && s.cat !== q.cat) return false;
     if (q.comuna && !p.comunas.includes(q.comuna)) return false;
@@ -249,13 +256,15 @@ function bloqueResenas(pid, max = 5) {
 }
 
 function vistaServicio(id) {
-  const s = servicio(id);
+  const s = buscarServicio(id);
   if (!s) return vacio('search', 'Este servicio ya no está disponible.', '<a class="btn" href="#/servicios">Ver servicios</a>');
   const p = prestador(s.prestadorId), c = categoria(s.cat);
-  const otros = SERVICIOS.filter(x => x.prestadorId === p.id && x.id !== s.id);
+  const otros = catalogo().filter(x => x.prestadorId === p.id && x.id !== s.id);
   const formulario = S.rol !== 'cliente'
     ? `<div class="note warn">Para contratar, cambia arriba a la vista <strong>Cliente</strong>.</div>`
-    : `<form data-form="contratar" data-id="${s.id}">
+    : enNube() && !SESION.usuario
+      ? `<p class="muted small">Para contratar necesitas una cuenta de Walvo.</p><button class="btn primary block" data-action="entrar">Entrar o crear cuenta</button>`
+      : `<form data-form="contratar" data-id="${s.id}">
         <label class="field"><span>Comuna</span><select name="comuna" required>${p.comunas.map(x => `<option>${x}</option>`).join('')}</select></label>
         <label class="field"><span>Dirección</span><input name="direccion" required placeholder="Calle, número y depto." autocomplete="street-address"></label>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
@@ -273,8 +282,8 @@ function vistaServicio(id) {
         <span class="ticket-cat">${ico(c.id)} ${c.nombre}</span>
         <h1 style="font-size:clamp(1.8rem,3.4vw,2.5rem);margin-top:10px">${esc(s.nombre)}</h1>
         <dl class="facts">
-          <div><dt>Se cobra por</dt><dd>${esc(s.unidad)}</dd></div>
-          <div><dt>Duración aproximada</dt><dd>${esc(s.duracion)}</dd></div>
+          <div><dt>Unidad de cobro</dt><dd>${esc(unidadTexto(s))}</dd></div>
+          <div><dt>Duración aproximada</dt><dd>${esc(duracionTexto(s.duracionMin))}</dd></div>
           <div><dt>Garantía</dt><dd>${DIAS_GARANTIA} días</dd></div>
         </dl>
         <h3>Qué incluye</h3>
@@ -297,7 +306,7 @@ function vistaServicio(id) {
     </div>
     <aside class="ticket sticky">
       <div class="ticket-top">
-        <span class="muted small">Precio fijo, ${esc(s.unidad)}</span>
+        <span class="muted small">Precio fijo, ${esc(unidadTexto(s))}</span>
         <div class="price-big" style="margin:6px 0 20px">${fmt(s.precio)}</div>
         ${formulario}
       </div>
@@ -308,7 +317,7 @@ function vistaServicio(id) {
 }
 
 function vistaPrestador(id) {
-  const p = prestador(id);
+  const p = buscarPrestador(id);
   if (!p) return vacio('search', 'No encontramos a este prestador.');
   return `
   <div class="card">
@@ -318,9 +327,9 @@ function vistaPrestador(id) {
       <div class="tags" style="margin-top:10px">${selloPrestador(p)}${notaRating(p)}</div></div></div>
     <p style="margin:18px 0 12px;max-width:65ch">${esc(p.bio)}</p>
     <dl class="kv"><dt>Comunas</dt><dd>${p.comunas.join(', ')}</dd>
-    ${p.tecnicos ? `<dt>Equipo</dt><dd>${p.tecnicos.length} técnicos verificados</dd>` : ''}</dl>
+    ${p.tipo === 'empresa' && p.nTecnicos ? `<dt>Equipo</dt><dd>${p.nTecnicos} técnicos verificados</dd>` : ''}</dl>
   </div>
-  <div class="section"><div class="section-head"><h2>Servicios</h2></div><div class="grid cols-3">${SERVICIOS.filter(s => s.prestadorId === id).map(tarjetaServicio).join('')}</div></div>
+  <div class="section"><div class="section-head"><h2>Servicios</h2></div><div class="grid cols-3">${catalogo().filter(s => s.prestadorId === id).map(tarjetaServicio).join('') || '<p class="muted">Todavía no publica servicios.</p>'}</div></div>
   <div class="section card"><h2>Reseñas</h2>${bloqueResenas(id, 10)}</div>`;
 }
 
@@ -333,18 +342,19 @@ function tarjetaReserva(r, quien) {
       <span class="meta"><span>${ico('cal')} ${fFecha(r.fecha)}, ${r.hora}</span>
       <span>${ico(quien === 'cliente' ? 'user' : 'pin')} ${quien === 'cliente' ? esc(p.nombre) : esc(r.clienteNombre) + ', ' + esc(r.comuna)}</span></span>
     </span>
-    <span class="svc-foot"><span class="muted small">Pedido ${r.id}</span><strong class="num">${fmt(r.monto)}</strong></span>
+    <span class="svc-foot"><span class="muted small">Pedido ${esc(r.numero)}</span><strong class="num">${fmt(r.monto)}</strong></span>
   </a>`;
 }
 
 function vistaMisServicios() {
-  const mias = S.reservas.filter(r => r.clienteId === CLIENTE_ACTUAL.id).sort((a, b) => b.id.localeCompare(a.id));
+  if (!SESION.usuario) return pedirSesion('Entra para ver tus servicios y dónde está tu dinero.');
+  const mias = S.reservas.filter(r => r.clienteId === SESION.usuario.id).sort((a, b) => numeroPedido(b) - numeroPedido(a));
   const activas = mias.filter(r => ['Pagado', 'Aceptado', 'En curso', 'En disputa'].includes(r.estado));
   const resto = mias.filter(r => !activas.includes(r));
   return `
   <div class="page-head">
     <h1>Mis servicios</h1>
-    <p class="muted">Hola, ${esc(CLIENTE_ACTUAL.nombre.split(' ')[0])}. Aquí ves en qué va cada servicio y dónde está tu dinero.</p>
+    <p class="muted">Hola, ${esc(SESION.usuario.nombre.split(' ')[0])}. Aquí ves en qué va cada servicio y dónde está tu dinero.</p>
   </div>
   <h2 class="group-title">Por realizar</h2>
   ${activas.length ? `<div class="grid cols-3">${activas.map(r => tarjetaReserva(r, 'cliente')).join('')}</div>`
@@ -355,7 +365,7 @@ function vistaMisServicios() {
 
 /* ---------- detalle de una reserva (los tres roles) ---------- */
 function estadoDinero(r) {
-  const d = desglose(r.monto);
+  const d = desgloseDe(r);
   switch (r.estado) {
     case 'Pagado': case 'Aceptado': case 'En curso':
       return ['info', `${fmt(r.monto)} guardados en custodia. Se liberan cuando el cliente entrega su código.`];
@@ -381,12 +391,6 @@ function stepper(r) {
   }).join('')}</div>`;
 }
 
-function contieneContacto(t) {
-  return /(\+?56[\s.-]?)?9[\s.-]?\d{4}[\s.-]?\d{4}/.test(t) || /\d{8,}/.test(t.replace(/[\s.-]/g, ''))
-    || /[^\s@]+@[^\s@]+\.[^\s@]+/.test(t)
-    || /(whats?app|wsp|instagram|telegram|cuenta (rut|corriente|vista)|transfi[eé]reme|transferencia|por fuera)/i.test(t);
-}
-
 function bloqueChat(r) {
   const yo = S.rol === 'cliente' ? 'cliente' : S.rol === 'prestador' ? 'prestador' : null;
   const otro = S.rol === 'cliente' ? prestador(r.prestadorId).nombre : r.clienteNombre;
@@ -396,7 +400,7 @@ function bloqueChat(r) {
     return `<div class="msg${m.autor === yo ? ' mine' : ''}${m.marcado && S.rol === 'admin' ? ' flag' : ''}">
       ${S.rol === 'admin' || m.autor !== yo ? `<span class="msg-author">${esc(quien)}</span>` : ''}${esc(m.texto)}<time>${fMomento(m.fecha)}</time></div>`;
   }).join('');
-  const cerrado = ['Cerrado', 'Rechazado', 'Cancelado', 'Reembolsado'].includes(r.estado);
+  const cerrado = ['Cerrado', 'Rechazado', 'Vencido', 'Cancelado', 'Reembolsado'].includes(r.estado);
   return `<div class="card">
     <h2>${yo ? 'Mensajes con ' + esc(otro) : 'Mensajes'}</h2>
     <div class="chat" id="chat">${msgs || '<p class="muted small">Todavía no hay mensajes.</p>'}</div>
@@ -413,9 +417,11 @@ function accionesCliente(r) {
   if (r.estado === 'Pagado') {
     html += `<div class="card"><div class="note">${esc(prestador(r.prestadorId).nombre)} tiene 24 horas para aceptar. Si no responde, te devolvemos el pago completo.</div></div>`;
   }
-  if (['Pagado', 'Aceptado'].includes(r.estado)) {
+  if (r.estado === 'Pagado' || (r.estado === 'Aceptado' && horasHasta(r) >= 24)) {
     html += `<div class="card"><h3>¿Cambiaste de planes?</h3><p class="muted small">Puedes cancelar sin costo hasta 24 horas antes del servicio.</p>
       <button class="btn danger" data-action="cancelar" data-id="${r.id}">Cancelar servicio</button></div>`;
+  } else if (r.estado === 'Aceptado') {
+    html += `<div class="card"><h3>¿Cambiaste de planes?</h3><p class="muted small">Faltan menos de 24 horas para el servicio, así que ya no se puede cancelar sin costo. Escríbele al prestador por el chat.</p></div>`;
   }
   if (['Garantía vigente', 'Cerrado'].includes(r.estado) && !r.calificado) {
     html += `<div class="card"><h2>¿Cómo te fue?</h2>
@@ -434,13 +440,14 @@ function accionesCliente(r) {
     html += `<div class="card"><div class="note warn"><strong>Estamos revisando tu reclamo.</strong><br>${esc(r.reclamo?.texto || '')}<br>Revisaremos los mensajes y las fotos y te contactaremos.</div></div>`;
   }
   const demo = [];
-  if (r.estado === 'Pagado') demo.push(['sim-aceptar', 'El prestador acepta']);
+  if (enNube()) return html;   // con Supabase, la otra parte entra con su propia cuenta
+  if (r.estado === 'Pagado') demo.push(['sim-aceptar', 'El prestador acepta'], ['sim-vencer', 'Pasan 24 horas sin respuesta']);
   if (r.estado === 'Aceptado') demo.push(['sim-iniciar', 'El prestador llega']);
   if (r.estado === 'En curso') demo.push(['sim-codigo', 'El prestador ingresa tu código']);
   if (r.estado === 'Garantía vigente') demo.push(['sim-fin', `Pasan los ${DIAS_GARANTIA} días de garantía`]);
   if (demo.length) {
     html += `<div class="demo-box"><h3>${ico('bolt')} Controles de demostración</h3>
-      <p class="small">Simulan lo que haría la otra parte.${r.prestadorId === PRESTADOR_ACTUAL ? ' También puedes cambiar arriba a «Empresa prestadora».' : ''}</p>
+      <p class="small">Simulan lo que haría la otra parte.${r.prestadorId === SESION.prestadorId ? ' También puedes cambiar arriba a «Empresa prestadora».' : ''}</p>
       <div class="btn-row">${demo.map(([a, t]) => `<button class="btn sm" data-action="${a}" data-id="${r.id}">${t}</button>`).join('')}</div></div>`;
   }
   return html;
@@ -450,7 +457,7 @@ function accionesPrestador(r) {
   const p = prestador(r.prestadorId);
   if (r.estado === 'Pagado') {
     return `<div class="card"><h2>Nueva solicitud</h2><p>El cliente ya pagó ${fmt(r.monto)} y el dinero está en custodia.</p>
-      <label class="field"><span>Técnico asignado</span><select id="tecnico">${(p.tecnicos || [p.nombre]).map(t => `<option>${esc(t)}</option>`).join('')}</select></label>
+      ${p.tipo === 'empresa' ? `<label class="field"><span>Técnico asignado</span><select id="tecnico">${p.equipo.map(t => `<option value="${esc(t.id)}">${esc(t.nombre)}</option>`).join('')}</select></label>` : ''}
       <div class="btn-row"><button class="btn primary" data-action="aceptar" data-id="${r.id}">Aceptar solicitud</button>
       <button class="btn danger" data-action="rechazar" data-id="${r.id}">Rechazar</button></div></div>`;
   }
@@ -459,7 +466,7 @@ function accionesPrestador(r) {
       <button class="btn primary" data-action="iniciar" data-id="${r.id}">Marcar llegada</button></div>`;
   }
   if (r.estado === 'En curso') {
-    return `<div class="card"><h2>Terminar y cobrar</h2><p class="muted small">Al terminar, pide al cliente su código de 4 dígitos. En este prototipo el código es <strong>${r.codigo}</strong>.</p>
+    return `<div class="card"><h2>Terminar y cobrar</h2><p class="muted small">Al terminar, pide al cliente su código de 4 dígitos.${!enNube() ? ` En este prototipo el código es <strong>${r.codigo}</strong>.` : ''}</p>
       <form data-form="codigo" data-id="${r.id}" class="chat-form"><input name="codigo" inputmode="numeric" maxlength="4" pattern="\\d{4}" required placeholder="Código del cliente" aria-label="Código de confirmación">
       <button class="btn primary">Confirmar y cobrar</button></form></div>`;
   }
@@ -474,23 +481,25 @@ function accionesAdmin(r) {
   return `<div class="card"><h2>Resolver reclamo</h2><div class="note warn" style="margin-bottom:14px">${esc(r.reclamo?.texto || '')}</div>
     <div class="btn-row" style="flex-direction:column;align-items:stretch">
       <button class="btn" data-action="resolver" data-res="repetir" data-id="${r.id}">Repetir el servicio con el mismo prestador</button>
-      <button class="btn" data-action="resolver" data-res="parcial" data-id="${r.id}">Devolver la retención al cliente (${fmt(desglose(r.monto).retencion)})</button>
+      <button class="btn" data-action="resolver" data-res="parcial" data-id="${r.id}">Devolver la retención al cliente (${fmt(desgloseDe(r).retencion)})</button>
       <button class="btn danger" data-action="resolver" data-res="total" data-id="${r.id}">Devolver todo al cliente</button>
     </div></div>`;
 }
 
 function vistaReserva(id) {
   const r = S.reservas.find(x => x.id === id);
-  const permitido = r && (S.rol === 'admin' || (S.rol === 'cliente' && r.clienteId === CLIENTE_ACTUAL.id) || (S.rol === 'prestador' && r.prestadorId === PRESTADOR_ACTUAL));
+  const yo = SESION.usuario?.id;
+  const permitido = r && ((S.rol === 'admin' && SESION.esAdmin) || (S.rol === 'cliente' && r.clienteId === yo)
+    || (S.rol === 'prestador' && (r.prestadorId === SESION.prestadorId || (yo && r.tecnicoId === yo))));
   if (!permitido) return vacio('lock', 'Este servicio no está disponible con el rol que elegiste.', `<a class="btn" href="${INICIO_ROL[S.rol]}">Volver al inicio</a>`);
-  const s = servicio(r.servicioId), p = prestador(r.prestadorId), d = desglose(r.monto), c = categoria(s.cat);
+  const s = servicio(r.servicioId), p = prestador(r.prestadorId), d = desgloseDe(r), c = categoria(s.cat);
   const [tipo, textoDinero] = estadoDinero(r);
   const volver = S.rol === 'cliente' ? ['#/mis-servicios', 'Mis servicios'] : S.rol === 'prestador' ? ['#/panel/solicitudes', 'Solicitudes'] : ['#/admin/resumen', 'Resumen'];
   const acciones = S.rol === 'cliente' ? accionesCliente(r) : S.rol === 'prestador' ? accionesPrestador(r) : accionesAdmin(r);
-  const muestraCodigo = S.rol === 'cliente' && ['Aceptado', 'En curso'].includes(r.estado);
+  const muestraCodigo = S.rol === 'cliente' && !!r.codigo && ['Aceptado', 'En curso'].includes(r.estado);
   const historial = `<ul class="history">${r.historial.map(h => `<li><strong>${esc(h.estado)}</strong> <span class="muted small">${fMomento(h.fecha)}</span>${h.nota ? `<br><span class="small">${esc(h.nota)}</span>` : ''}</li>`).join('')}</ul>`;
   return `
-  <nav class="crumbs" aria-label="Ruta"><a href="${volver[0]}">${volver[1]}</a><span class="sep">/</span><span>Pedido ${r.id}</span></nav>
+  <nav class="crumbs" aria-label="Ruta"><a href="${volver[0]}">${volver[1]}</a><span class="sep">/</span><span>Pedido ${esc(r.numero)}</span></nav>
   <div class="layout-2 res-layout">
     <div>
       <div class="card">
@@ -512,7 +521,7 @@ function vistaReserva(id) {
     <aside class="sticky">
       <div class="ticket">
         <div class="ticket-top">
-          <span class="muted small">Comprobante del pedido ${r.id}</span>
+          <span class="muted small">Comprobante del pedido ${esc(r.numero)}</span>
           <h2 style="margin:4px 0 14px">Tu dinero</h2>
           <div class="note ${tipo}" style="margin-bottom:12px">${textoDinero}</div>
           <div class="ticket-row"><span>Pagado con ${esc(r.metodo.toLowerCase())}</span><strong>${fmt(d.monto)}</strong></div>
@@ -539,9 +548,11 @@ function vistaOfrecer(q) {
     return `<div class="card empty" style="max-width:620px;margin:40px auto">${ico('check')}
       <h1 style="font-size:1.8rem;color:var(--tinta)">Recibimos tu postulación</h1>
       <p>Vamos a revisar tus documentos y comparar tu selfie con tu cédula. Te avisaremos cuando tu perfil esté verificado.</p>
-      <p class="small">En este prototipo puedes aprobarla tú: cambia arriba a <strong>Administrador</strong> y entra a Verificaciones.</p>
+      ${enNube() ? '<p class="small">Un administrador de Walvo la revisa en Verificaciones.</p>'
+        : '<p class="small">En este prototipo puedes aprobarla tú: cambia arriba a <strong>Administrador</strong> y entra a Verificaciones.</p>'}
       <a class="btn" href="#/">Volver al inicio</a></div>`;
   }
+  if (enNube() && !SESION.usuario) return pedirSesion('Para postular como prestador necesitas una cuenta de Walvo. Tus documentos quedan en un archivo privado.');
   return `
   <div style="max-width:780px;margin:0 auto">
     <div class="page-head">
@@ -579,18 +590,18 @@ function vistaOfrecer(q) {
 
 /* ---------- empresa prestadora ---------- */
 function vistaPanel(tab) {
-  const p = prestador(PRESTADOR_ACTUAL);
-  const mias = S.reservas.filter(r => r.prestadorId === p.id).sort((a, b) => b.id.localeCompare(a.id));
+  const p = prestador(SESION.prestadorId);
+  const mias = S.reservas.filter(r => r.prestadorId === p.id).sort((a, b) => numeroPedido(b) - numeroPedido(a));
   const cab = `<div class="prov-card page-head" style="align-items:center">${avatar(p, true)}<div>
     <h1 style="font-size:2rem;margin:0 0 6px">${esc(p.nombre)}</h1>
-    <div class="tags">${selloPrestador(p)}<span class="badge">${ico('team')} ${p.tecnicos.length} técnicos</span><span class="badge">RUT ${esc(p.rut)}</span></div></div></div>`;
+    <div class="tags">${selloPrestador(p)}${p.tipo === 'empresa' ? `<span class="badge">${ico('team')} ${p.equipo.length} técnicos</span>` : ''}${p.estado !== 'aprobado' ? '<span class="badge warn">Verificación pendiente</span>' : ''}<span class="badge">RUT ${esc(p.rut)}</span></div></div></div>`;
   let cuerpo = '';
   if (tab === 'solicitudes') {
     const grupos = [
       ['Nuevas, esperan tu respuesta', mias.filter(r => r.estado === 'Pagado')],
       ['Agendadas y en curso', mias.filter(r => ['Aceptado', 'En curso', 'En disputa'].includes(r.estado))],
       ['Terminadas', mias.filter(r => ['Garantía vigente', 'Cerrado'].includes(r.estado))],
-      ['Rechazadas o canceladas', mias.filter(r => ['Rechazado', 'Cancelado', 'Reembolsado'].includes(r.estado))],
+      ['Rechazadas o canceladas', mias.filter(r => ['Rechazado', 'Vencido', 'Cancelado', 'Reembolsado'].includes(r.estado))],
     ];
     cuerpo = grupos.map(([t, l]) => `<h2 class="group-title">${t} <span class="count">${l.length}</span></h2>` +
       (l.length ? l.map(r => {
@@ -603,13 +614,13 @@ function vistaPanel(tab) {
   } else if (tab === 'cobros') {
     let recibido = 0, retenido = 0, custodia = 0, comisiones = 0;
     const filas = mias.map(r => {
-      const d = desglose(r.monto);
+      const d = desgloseDe(r);
       let rec = 0, ret = 0, cus = 0, com = 0;
       if (['Pagado', 'Aceptado', 'En curso'].includes(r.estado)) cus = r.monto;
       else if (r.estado === 'Garantía vigente' || r.estado === 'En disputa') { rec = d.neto; ret = d.retencion; com = d.comision; }
       else if (r.estado === 'Cerrado') { rec = d.neto + (r.reembolso ? 0 : d.retencion); com = d.comision; }
       recibido += rec; retenido += ret; custodia += cus; comisiones += com;
-      return `<tr><td><a href="#/reserva/${r.id}">${r.id}</a></td><td>${esc(servicio(r.servicioId).nombre)}</td><td>${badgeEstado(r.estado)}</td>
+      return `<tr><td><a href="#/reserva/${r.id}">${esc(r.numero)}</a></td><td>${esc(servicio(r.servicioId).nombre)}</td><td>${badgeEstado(r.estado)}</td>
         <td class="r">${fmt(r.monto)}</td><td class="r">${com ? '−' + fmt(com) : '—'}</td><td class="r">${ret ? fmt(ret) : '—'}</td><td class="r">${rec ? fmt(rec) : '—'}</td></tr>`;
     }).join('');
     cuerpo = `<div class="kpis">
@@ -628,7 +639,7 @@ function vistaPanel(tab) {
     }).join('')}</div>
     <button class="btn" style="margin-top:18px" data-action="aviso" data-texto="En la versión final el técnico recibe una invitación por correo y verifica su identidad.">Invitar técnico</button>`;
   } else {
-    cuerpo = `<div class="grid cols-3">${SERVICIOS.filter(s => s.prestadorId === p.id).map(tarjetaServicio).join('')}</div>
+    cuerpo = `<div class="grid cols-3">${SERVICIOS.filter(s => s.prestadorId === p.id).map(tarjetaServicio).join('') || '<p class="muted">Todavía no tienes servicios publicados.</p>'}</div>
     <button class="btn" style="margin-top:18px" data-action="aviso" data-texto="En la versión final agregas el servicio con su precio fijo, la unidad de cobro y lo que incluye.">Agregar servicio</button>`;
   }
   return cab + cuerpo;
@@ -640,23 +651,25 @@ function vistaAdmin(tab) {
   const titulos = { resumen: 'Resumen', verificaciones: 'Verificación de prestadores', disputas: 'Reclamos y disputas', chat: 'Mensajes con datos de contacto' };
   let cuerpo = '';
   if (tab === 'resumen') {
-    const validas = R.filter(r => !['Rechazado', 'Cancelado', 'Reembolsado'].includes(r.estado));
+    const validas = R.filter(r => !['Rechazado', 'Vencido', 'Cancelado', 'Reembolsado'].includes(r.estado));
     const gmv = validas.reduce((a, r) => a + r.monto, 0);
-    const comision = R.filter(r => ['Garantía vigente', 'Cerrado', 'En disputa'].includes(r.estado)).reduce((a, r) => a + desglose(r.monto).comision, 0);
+    const comision = R.filter(r => ['Garantía vigente', 'Cerrado', 'En disputa'].includes(r.estado)).reduce((a, r) => a + desgloseDe(r).comision, 0);
     const marcados = R.reduce((a, r) => a + r.mensajes.filter(m => m.marcado).length, 0);
-    const prom = S.resenas.reduce((a, r) => a + r.puntaje, 0) / S.resenas.length;
+    const prom = REGLAS.promedio(S.resenas.map(r => r.puntaje));
     cuerpo = `<div class="kpis">
       <div class="kpi hi"><div class="v">${fmt(gmv)}</div><div class="l">Monto pagado en la app</div></div>
       <div class="kpi"><div class="v">${fmt(comision)}</div><div class="l">Comisiones ganadas</div></div>
       <div class="kpi"><div class="v">${R.length}</div><div class="l">Servicios contratados</div></div>
-      <div class="kpi"><div class="v">${PRESTADORES.length}</div><div class="l">Prestadores verificados</div></div>
+      <div class="kpi"><div class="v">${PRESTADORES.filter(p => p.estado === 'aprobado').length}</div><div class="l">Prestadores verificados</div></div>
       <div class="kpi"><div class="v">${dec(prom)} ★</div><div class="l">Calificación promedio</div></div>
       <div class="kpi"><div class="v">${R.filter(r => r.estado === 'En disputa').length}</div><div class="l">Reclamos abiertos</div></div>
       <div class="kpi"><div class="v">${marcados}</div><div class="l">Datos de contacto bloqueados</div></div>
       <div class="kpi"><div class="v">${S.postulaciones.filter(p => p.estado === 'Pendiente').length}</div><div class="l">Postulaciones por revisar</div></div></div>
       <div class="card table-wrap"><h2>Todos los servicios</h2><table class="data"><thead><tr><th>Pedido</th><th>Servicio</th><th>Cliente</th><th>Prestador</th><th>Estado</th><th class="r">Monto</th></tr></thead><tbody>
-      ${[...R].sort((a, b) => b.id.localeCompare(a.id)).map(r => `<tr><td><a href="#/reserva/${r.id}">${r.id}</a></td><td>${esc(servicio(r.servicioId).nombre)}</td><td>${esc(r.clienteNombre)}</td><td>${esc(prestador(r.prestadorId).nombre)}</td><td>${badgeEstado(r.estado)}</td><td class="r">${fmt(r.monto)}</td></tr>`).join('')}
-      </tbody></table></div>`;
+      ${[...R].sort((a, b) => numeroPedido(b) - numeroPedido(a)).map(r => `<tr><td><a href="#/reserva/${r.id}">${esc(r.numero)}</a></td><td>${esc(servicio(r.servicioId).nombre)}</td><td>${esc(r.clienteNombre)}</td><td>${esc(prestador(r.prestadorId).nombre)}</td><td>${badgeEstado(r.estado)}</td><td class="r">${fmt(r.monto)}</td></tr>`).join('')}
+      </tbody></table></div>
+      <div class="card" style="margin-top:16px"><h3>Plazos vencidos</h3><p class="muted small">Devuelve el pago de las solicitudes que nadie aceptó en ${HORAS_PARA_ACEPTAR} horas y paga la garantía de las que terminaron sin reclamos.${enNube() ? ' En Supabase esto puede correr solo cada hora con pg_cron.' : ''}</p>
+      <button class="btn" data-action="vencimientos">Procesar plazos vencidos</button></div>`;
   } else if (tab === 'verificaciones') {
     const ps = [...S.postulaciones].sort((a, b) => b.fecha.localeCompare(a.fecha));
     cuerpo = ps.length ? ps.map(p => `<div class="card req"><div>
@@ -664,21 +677,23 @@ function vistaAdmin(tab) {
         <span class="badge ${p.estado === 'Aprobado' ? 'ok' : p.estado === 'Rechazado' ? 'bad' : 'warn'}">${p.estado}</span></div>
         <div class="meta"><span>RUT ${esc(p.rut)}</span><span>${ico('pin')} ${p.comunas.join(', ') || 'Sin comunas'}</span><span>${ico('cal')} ${fMomento(p.fecha)}</span></div>
         <p class="small" style="margin:8px 0">${p.categorias.map(c => categoria(c)?.nombre).filter(Boolean).join(', ') || 'Sin categoría'}. ${esc(p.descripcion)}</p>
-        <div class="tags">${p.documentos.length ? p.documentos.map(d => `<span class="badge">${ico('check')} ${esc(d)}</span>`).join('') : '<span class="badge bad">Sin documentos</span>'}</div></div>
+        <div class="tags">${p.documentos.length ? p.documentos.map(d => typeof d === 'string' ? `<span class="badge">${ico('check')} ${esc(d)}</span>`
+          : d.ruta ? `<button class="badge" data-action="ver-doc" data-ruta="${esc(d.ruta)}">${ico('check')} ${esc(d.nombre)}, ver</button>`
+          : `<span class="badge">${ico('check')} ${esc(d.nombre)}</span>`).join('') : '<span class="badge bad">Sin documentos</span>'}</div></div>
         ${p.estado === 'Pendiente' ? `<div class="btn-row"><button class="btn primary sm" data-action="verificar" data-ok="1" data-id="${p.id}">Aprobar</button><button class="btn danger sm" data-action="verificar" data-ok="0" data-id="${p.id}">Rechazar</button></div>` : '<span></span>'}
       </div>`).join('') : vacio('check', 'No hay postulaciones por revisar.');
   } else if (tab === 'disputas') {
     const ds = R.filter(r => r.estado === 'En disputa' || r.reclamo);
     cuerpo = ds.length ? ds.map(r => `<div class="card req"><div>
       <div class="req-title">${esc(servicio(r.servicioId).nombre)} ${badgeEstado(r.estado)}</div>
-      <div class="meta"><span>Pedido ${r.id}</span><span>${ico('user')} ${esc(r.clienteNombre)}</span><span>${ico('team')} ${esc(prestador(r.prestadorId).nombre)}</span><span>${ico('cal')} ${fMomento(r.reclamo?.fecha || r.historial.at(-1).fecha)}</span></div>
+      <div class="meta"><span>Pedido ${esc(r.numero)}</span><span>${ico('user')} ${esc(r.clienteNombre)}</span><span>${ico('team')} ${esc(prestador(r.prestadorId).nombre)}</span><span>${ico('cal')} ${fMomento(r.reclamo?.fecha || r.historial.at(-1).fecha)}</span></div>
       <p class="small" style="margin:8px 0 0">“${esc(r.reclamo?.texto || '')}”${r.resolucion ? `<br><strong>Resolución:</strong> ${esc(r.resolucion)}` : ''}</p></div>
       <a class="btn ${r.estado === 'En disputa' ? 'primary' : ''} sm" href="#/reserva/${r.id}">${r.estado === 'En disputa' ? 'Revisar' : 'Abrir'}</a></div>`).join('')
       : vacio('check', 'No hay reclamos abiertos.');
   } else {
     const filas = R.flatMap(r => r.mensajes.filter(m => m.marcado).map(m => ({ r, m })));
     cuerpo = filas.length ? `<div class="card table-wrap"><table class="data"><thead><tr><th>Pedido</th><th>Autor</th><th>Mensaje, con el dato oculto</th><th>Fecha</th></tr></thead><tbody>
-      ${filas.map(({ r, m }) => `<tr><td><a href="#/reserva/${r.id}">${r.id}</a></td><td>${m.autor === 'cliente' ? esc(r.clienteNombre) : esc(prestador(r.prestadorId).nombre)}</td><td>${esc(m.texto)}</td><td>${fMomento(m.fecha)}</td></tr>`).join('')}
+      ${filas.map(({ r, m }) => `<tr><td><a href="#/reserva/${r.id}">${esc(r.numero)}</a></td><td>${m.autor === 'cliente' ? esc(r.clienteNombre) : esc(prestador(r.prestadorId).nombre)}</td><td>${esc(m.texto)}</td><td>${fMomento(m.fecha)}</td></tr>`).join('')}
       </tbody></table></div><p class="muted small" style="margin-top:12px">Quien insiste en compartir datos de contacto pierde visibilidad y puede ser suspendido.</p>`
       : vacio('chat', 'Nadie ha intentado compartir datos de contacto.');
   }
@@ -691,11 +706,13 @@ function render() {
   const partes = ruta.split('/').filter(Boolean);
   const q = Object.fromEntries(new URLSearchParams(qs || ''));
   const zona = partes[0];
+  if (!SESION.roles.includes(S.rol)) S.rol = SESION.roles[0];
 
   // Cada rol ve sus pantallas; las fichas públicas y el detalle de un pedido son compartidos.
   const compartidas = ['servicio', 'prestador', 'reserva'];
   const deCliente = [undefined, 'servicios', 'mis-servicios', 'ofrecer'];
-  if ((S.rol !== 'cliente' && deCliente.includes(zona)) || (S.rol !== 'prestador' && zona === 'panel') || (S.rol !== 'admin' && zona === 'admin')) {
+  if ((S.rol !== 'cliente' && deCliente.includes(zona)) || (S.rol !== 'prestador' && zona === 'panel') || (S.rol !== 'admin' && zona === 'admin')
+    || (zona === 'panel' && !SESION.prestadorId) || (zona === 'admin' && !SESION.esAdmin)) {
     if (!compartidas.includes(zona)) { location.replace(INICIO_ROL[S.rol]); return; }
   }
 
@@ -740,113 +757,152 @@ function abrirPago(datos) {
   m.showModal();
 }
 
+/* ---------- entrar o crear cuenta (solo con Supabase) ---------- */
+function abrirLogin(modo = 'entrar') {
+  const nuevo = modo === 'registrar';
+  const m = $('#modal');
+  m.innerHTML = `<form class="modal-body" data-form="${modo}" method="dialog">
+    <div class="modal-head"><h2 style="margin:0">${nuevo ? 'Crea tu cuenta' : 'Entra a Walvo'}</h2><button type="button" class="icon-btn" data-action="cerrar-modal" aria-label="Cerrar">${ico('x')}</button></div>
+    ${nuevo ? '<label class="field"><span>Nombre y apellido</span><input name="nombre" required autocomplete="name"></label>' : ''}
+    <label class="field"><span>Correo</span><input name="correo" type="email" required autocomplete="email"></label>
+    <label class="field"><span>Clave</span><input name="clave" type="password" required minlength="8" autocomplete="${nuevo ? 'new-password' : 'current-password'}"></label>
+    <button class="btn primary block">${nuevo ? 'Crear cuenta' : 'Entrar'}</button>
+    <p class="muted small" style="margin:14px 0 0;text-align:center">${nuevo
+      ? '¿Ya tienes cuenta? <button type="button" class="link-btn" data-action="entrar">Entra aquí</button>'
+      : '¿Primera vez en Walvo? <button type="button" class="link-btn" data-action="registro">Crea tu cuenta</button>'}</p>
+  </form>`;
+  if (!m.open) m.showModal();
+  m.querySelector('input').focus();
+}
+
 /* ---------- acciones ---------- */
-function confirmarConCodigo(r) {
-  setEstado(r, 'Confirmado', 'Código de confirmación validado.');
-  setEstado(r, 'Garantía vigente', `Pago al prestador y garantía retenida por ${DIAS_GARANTIA} días.`);
-  r.garantiaVence = diasDesdeHoy(DIAS_GARANTIA);
+const NADA = Symbol('sin cambios');   // la acción no cambió datos: no hace falta recargar
+
+// Los mensajes de Supabase Auth vienen en inglés; los de la base de datos ya vienen en español.
+function textoError(e) {
+  const m = String(e?.message || e);
+  const traducciones = [
+    [/Invalid login credentials/i, 'El correo o la clave no coinciden.'],
+    [/Email not confirmed/i, 'Primero confirma tu correo con el enlace que te enviamos.'],
+    [/already registered/i, 'Ese correo ya tiene cuenta. Entra con tu clave.'],
+    [/Password should be/i, 'La clave debe tener al menos 8 caracteres.'],
+    [/rate limit/i, 'Demasiados intentos seguidos. Espera un momento y vuelve a probar.'],
+    [/Failed to fetch|NetworkError|Load failed/i, 'No pudimos conectar con Supabase. Revisa tu conexión.'],
+    [/JWT|token is expired/i, 'Tu sesión venció. Vuelve a entrar.'],
+  ];
+  return (traducciones.find(([re]) => re.test(m)) || [null, m])[1];
+}
+
+let ocupado = false;
+async function ejecutar(fn) {
+  if (ocupado) return;
+  ocupado = true;
+  document.body.classList.add('ocupado');
+  try {
+    if (await fn() !== NADA) { await Datos.recargar(); pintarCuenta(); render(); }
+  } catch (e) {
+    console.error(e);
+    toast(textoError(e), true);
+    try { await Datos.recargar(); } catch (e2) { console.error(e2); }
+    pintarCuenta(); render();
+  } finally {
+    ocupado = false;
+    document.body.classList.remove('ocupado');
+  }
 }
 
 const ACCIONES = {
-  reiniciar() {
-    if (!confirm('¿Borrar los cambios y volver a los datos de ejemplo?')) return;
-    const rol = S.rol; S = estadoInicial(); S.rol = rol; guardar(); toast('Datos de ejemplo restaurados'); render();
+  async reiniciar() {
+    if (!confirm('¿Borrar los cambios y volver a los datos de ejemplo?')) return NADA;
+    await Datos.reiniciar();
+    toast('Datos de ejemplo restaurados');
   },
   tema() {
     const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = t; localStorage.setItem(STORE + '-tema', t);
+    return NADA;
   },
-  'cerrar-modal'() { $('#modal').close(); },
-  aviso(el) { toast(el.dataset.texto); },
-  cancelar(el, r) { setEstado(r, 'Cancelado', 'Se devolvió el pago completo al cliente.'); toast('Servicio cancelado. Te devolvimos el pago completo.'); },
-  aceptar(el, r) { r.tecnico = $('#tecnico').value; setEstado(r, 'Aceptado', `Técnico asignado: ${r.tecnico}.`); toast('Solicitud aceptada'); },
-  rechazar(el, r) { setEstado(r, 'Rechazado', 'Se devolvió el pago completo al cliente.'); toast('Solicitud rechazada. Le devolvimos el pago al cliente.'); },
-  iniciar(el, r) { setEstado(r, 'En curso'); toast('Llegada marcada'); },
-  'sim-aceptar'(el, r) { const p = prestador(r.prestadorId); r.tecnico = (p.tecnicos || [p.nombre])[0]; setEstado(r, 'Aceptado', `Técnico asignado: ${r.tecnico}.`); toast('El prestador aceptó tu solicitud'); },
-  'sim-iniciar'(el, r) { setEstado(r, 'En curso'); toast('El prestador llegó'); },
-  'sim-codigo'(el, r) { confirmarConCodigo(r); toast('Servicio confirmado. Se liberó el pago al prestador.'); },
-  'sim-fin'(el, r) { setEstado(r, 'Cerrado', 'Sin reclamos: la garantía retenida se pagó al prestador.'); toast('Terminó la garantía sin reclamos'); },
-  resolver(el, r) {
-    const d = desglose(r.monto);
-    if (el.dataset.res === 'repetir') {
-      r.resolucion = 'El mismo prestador repite el servicio sin cobrar mano de obra.';
-      setEstado(r, 'Garantía vigente', r.resolucion);
-    } else if (el.dataset.res === 'parcial') {
-      r.resolucion = `Se devolvió la garantía retenida (${fmt(d.retencion)}) al cliente.`;
-      r.reembolso = d.retencion;
-      setEstado(r, 'Cerrado', r.resolucion);
-    } else {
-      r.resolucion = 'Se devolvió todo al cliente y se descuenta al prestador.';
-      setEstado(r, 'Reembolsado', r.resolucion);
-    }
-    toast('Reclamo resuelto');
+  'cerrar-modal'() { $('#modal').close(); return NADA; },
+  aviso(el) { toast(el.dataset.texto); return NADA; },
+  entrar() { abrirLogin('entrar'); return NADA; },
+  registro() { abrirLogin('registrar'); return NADA; },
+  async salir() {
+    await Datos.salir();
+    toast('Cerraste tu sesión');
+    location.hash = INICIO_ROL.cliente;
   },
-  verificar(el) {
-    const p = S.postulaciones.find(x => x.id === el.dataset.id);
-    p.estado = el.dataset.ok === '1' ? 'Aprobado' : 'Rechazado';
-    toast(p.estado === 'Aprobado' ? `${p.nombre} quedó verificado` : `Postulación de ${p.nombre} rechazada`);
+  async cancelar(el, r) { await Datos.cancelar(r); toast('Servicio cancelado. Te devolvimos el pago completo.'); },
+  async aceptar(el, r) {
+    const tecnico = $('#tecnico')?.value || (enNube() ? null : prestador(r.prestadorId).nombre);
+    await Datos.aceptar(r, tecnico);
+    toast('Solicitud aceptada');
+  },
+  async rechazar(el, r) { await Datos.rechazar(r); toast('Solicitud rechazada. Le devolvimos el pago al cliente.'); },
+  async iniciar(el, r) { await Datos.llegada(r); toast('Llegada marcada'); },
+  async resolver(el, r) { await Datos.resolver(r, el.dataset.res); toast('Reclamo resuelto'); },
+  async verificar(el) {
+    const ok = el.dataset.ok === '1';
+    const nombre = await Datos.verificar(el.dataset.id, ok);
+    toast(ok ? `${nombre} quedó verificado` : `Postulación de ${nombre} rechazada`);
+  },
+  async vencimientos() {
+    const { vencidas, cerradas } = await Datos.vencimientos();
+    toast(vencidas || cerradas
+      ? `Se devolvieron ${vencidas} pago${vencidas === 1 ? '' : 's'} sin aceptar y se cerraron ${cerradas} garantía${cerradas === 1 ? '' : 's'}.`
+      : 'No hay plazos vencidos.');
+  },
+  async 'ver-doc'(el) {
+    const ventana = window.open('', '_blank');   // se abre antes de esperar, para que el navegador no la bloquee
+    const url = await Datos.enlaceDocumento(el.dataset.ruta);
+    if (ventana) { ventana.opener = null; ventana.location.href = url; } else location.href = url;
+    return NADA;
   },
 };
+// Controles de demostración (solo en modo local): simulan lo que haría la otra parte.
+for (const a of ['sim-aceptar', 'sim-vencer', 'sim-iniciar', 'sim-codigo', 'sim-fin']) {
+  ACCIONES[a] = async (el, r) => { toast(await Datos.simular(a, r)); };
+}
 
 const FORMULARIOS = {
-  buscar(f, d) { ir('#/servicios?' + new URLSearchParams(Object.entries(d).filter(([, v]) => v)).toString()); },
-  filtros(f, d) { ir('#/servicios?' + new URLSearchParams(Object.entries(d).filter(([, v]) => v)).toString()); },
-  contratar(f, d) { abrirPago({ servicioId: f.dataset.id, ...d }); },
-  pagar(f, d) {
-    const { servicioId, comuna, direccion, fecha, hora, nota } = abrirPago.datos;
-    const s = servicio(servicioId);
-    const r = {
-      id: 'R-' + (S.seq++), clienteId: CLIENTE_ACTUAL.id, clienteNombre: CLIENTE_ACTUAL.nombre, servicioId, prestadorId: s.prestadorId,
-      tecnico: null, comuna, direccion, fecha, hora, nota, monto: s.precio, metodo: d.metodo, estado: 'Pagado',
-      codigo: String(Math.floor(1000 + Math.random() * 9000)), calificado: false, historial: [], mensajes: [],
-    };
-    setEstado(r, 'Pagado', `Pago de ${fmt(s.precio)} guardado en custodia.`);
-    S.reservas.push(r);
+  buscar(f, d) { ir('#/servicios?' + new URLSearchParams(Object.entries(d).filter(([, v]) => v)).toString()); return NADA; },
+  filtros(f, d) { ir('#/servicios?' + new URLSearchParams(Object.entries(d).filter(([, v]) => v)).toString()); return NADA; },
+  contratar(f, d) { abrirPago({ servicioId: f.dataset.id, ...d }); return NADA; },
+  async pagar(f, d) {
+    const id = await Datos.contratar({ ...abrirPago.datos, metodo: d.metodo });
     $('#modal').close();
-    guardar();
     toast('Pago recibido. Tu dinero queda en custodia.');
-    ir('#/reserva/' + r.id);
-    return true;
+    await Datos.recargar();
+    ir('#/reserva/' + id);
+    return NADA;
   },
-  mensaje(f, d, r) {
-    const texto = d.texto.trim();
-    if (!texto) return;
-    const autor = S.rol === 'cliente' ? 'cliente' : 'prestador';
-    const antesDelServicio = !r.historial.some(h => h.estado === 'Confirmado');
-    if (antesDelServicio && contieneContacto(texto)) {
-      r.mensajes.push({ autor, texto: texto.replace(/\S*\d[\d\s.-]{6,}\d\S*|[^\s@]+@[^\s@]+\.[^\s@]+/g, '[dato de contacto oculto]'), fecha: new Date().toISOString(), marcado: true });
-      r.mensajes.push({ autor: 'sistema', texto: 'Por tu seguridad, no se comparten datos de contacto antes del primer servicio. Los pagos fuera de Walvo no tienen garantía.', fecha: new Date().toISOString() });
-      toast('Ocultamos un dato de contacto de tu mensaje', true);
-    } else {
-      r.mensajes.push({ autor, texto, fecha: new Date().toISOString() });
-    }
+  async mensaje(f, d, r) {
+    const texto = (d.texto || '').trim();
+    if (!texto) return NADA;
+    if (await Datos.mensaje(r, texto)) toast('Ocultamos un dato de contacto de tu mensaje', true);
   },
-  codigo(f, d, r) {
-    if (d.codigo !== r.codigo) { toast('El código no coincide. Pídelo de nuevo al cliente.', true); return true; }
-    confirmarConCodigo(r);
-    toast(`Servicio confirmado. Se pagan ${fmt(desglose(r.monto).neto)} a tu cuenta.`);
+  async codigo(f, d, r) {
+    if (!await Datos.confirmarCodigo(r, d.codigo)) { toast('El código no coincide. Pídelo de nuevo al cliente.', true); return; }
+    toast(`Servicio confirmado. Se pagan ${fmt(desgloseDe(r).neto)} a tu cuenta.`);
   },
-  calificar(f, d, r) {
-    r.calificado = true;
-    S.resenas.push({ prestadorId: r.prestadorId, autor: 'Camila R.', puntaje: Number(d.puntaje), comentario: d.comentario, fecha: new Date().toISOString() });
-    toast('Reseña publicada');
-  },
-  reclamar(f, d, r) {
-    r.reclamo = { texto: d.texto, fecha: new Date().toISOString() };
-    setEstado(r, 'En disputa', 'Reclamo de garantía del cliente.');
-    toast('Reclamo enviado. La garantía queda retenida mientras lo revisamos.');
-  },
-  postular(f, d) {
-    const fd = new FormData(f);
-    const docs = [['doc_cedula', 'Cédula'], ['doc_selfie', 'Selfie'], ['doc_antecedentes', 'Antecedentes'], ['doc_empresa', 'RUT e inicio de actividades']]
-      .filter(([k]) => fd.get(k) && fd.get(k).name).map(([, t]) => t);
-    S.postulaciones.push({
-      id: 'PO-' + (S.seq++), tipo: d.tipo, nombre: d.nombre, rut: d.rut, categorias: fd.getAll('categorias'), comunas: fd.getAll('comunas'),
-      descripcion: d.descripcion, documentos: docs, fecha: new Date().toISOString(), estado: 'Pendiente',
-    });
-    guardar();
+  async calificar(f, d, r) { await Datos.calificar(r, Number(d.puntaje), d.comentario); toast('Reseña publicada'); },
+  async reclamar(f, d, r) { await Datos.reclamar(r, d.texto); toast('Reclamo enviado. La garantía queda retenida mientras lo revisamos.'); },
+  async postular(f, d) {
+    await Datos.postular(f, d);
+    await Datos.recargar();
+    pintarCuenta();
     ir('#/ofrecer?ok=1');
-    return true;
+    return NADA;
+  },
+  async entrar(f, d) {
+    await Datos.entrar(d.correo.trim(), d.clave);
+    $('#modal').close();
+    toast(`Hola, ${SESION.usuario.nombre.split(' ')[0]}`);
+  },
+  async registrar(f, d) {
+    const dentro = await Datos.registrar(d.nombre.trim(), d.correo.trim(), d.clave);
+    $('#modal').close();
+    toast(dentro ? 'Cuenta creada. Ya puedes contratar.' : 'Te enviamos un correo para confirmar tu cuenta. Ábrelo y vuelve a entrar.');
+    if (!dentro) return NADA;
   },
 };
 
@@ -857,8 +913,7 @@ document.addEventListener('click', e => {
   if (!fn) return;
   e.preventDefault();
   const r = el.dataset.id ? S.reservas.find(x => x.id === el.dataset.id) : null;
-  fn(el, r);
-  if (!['tema', 'cerrar-modal', 'aviso', 'reiniciar'].includes(el.dataset.action)) { guardar(); render(); }
+  ejecutar(() => fn(el, r));
 });
 
 document.addEventListener('submit', e => {
@@ -866,20 +921,49 @@ document.addEventListener('submit', e => {
   if (!f) return;
   e.preventDefault();
   const fn = FORMULARIOS[f.dataset.form];
+  if (!fn) return;
   const datos = Object.fromEntries(new FormData(f));
   const r = f.dataset.id ? S.reservas.find(x => x.id === f.dataset.id) : null;
-  const yaNavego = fn(f, datos, r);
-  if (!yaNavego && !['buscar', 'filtros', 'contratar'].includes(f.dataset.form)) { guardar(); render(); }
+  ejecutar(() => fn(f, datos, r));
 });
 
 $('#rol').addEventListener('change', e => {
   S.rol = e.target.value;
-  guardar();
+  if (enNube()) localStorage.setItem('walvo-rol', S.rol); else guardar();
   ir(INICIO_ROL[S.rol]);
 });
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') e.target.close(); });
 
+/* ---------- inicio ---------- */
 document.documentElement.dataset.theme = localStorage.getItem(STORE + '-tema')
   || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-window.addEventListener('hashchange', render);
-render();
+
+let listo = false;
+window.addEventListener('hashchange', () => { if (listo) render(); });
+
+(async () => {
+  const app = $('#app');
+  app.innerHTML = `<div class="card empty">${ico('clock')}<p>Cargando Walvo…</p></div>`;
+  if (Datos === Local && configurado()) {
+    toast('No se pudo cargar la librería de Supabase. El prototipo usa los datos de ejemplo del navegador.', true);
+  }
+  try {
+    await Datos.iniciar();
+  } catch (e) {
+    console.error(e);
+    app.innerHTML = `<div class="card empty" style="max-width:640px;margin:40px auto">${ico('x')}
+      <h1 style="font-size:1.6rem;color:var(--tinta)">No pudimos cargar los datos de Supabase</h1>
+      <p>${esc(textoError(e))}</p>
+      <p class="small">Revisa que js/config.js tenga la URL y la clave pública de tu proyecto, y que cargaste las migraciones y el seed (ver README).</p>
+      <button class="btn" onclick="location.reload()">Reintentar</button></div>`;
+    return;
+  }
+  // Al volver del correo de confirmación, Supabase deja la sesión en la URL; ya la leyó, así que se limpia.
+  if (/access_token=|error_description=|[?&]code=/.test(location.href)) {
+    history.replaceState(null, '', location.pathname + '#/');
+  }
+  Datos.alCambiar = () => { pintarCuenta(); render(); };
+  pintarCuenta();
+  render();
+  listo = true;
+})();

@@ -486,3 +486,13 @@ dialog::backdrop { background: rgba(15, 23, 48, .6); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
 }
+
+/* ---------- cuenta de Supabase ---------- */
+.cuenta { display: flex; align-items: center; gap: 8px; }
+.cuenta:empty { display: none; }
+.cuenta-nombre { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; }
+.role-switch[hidden] { display: none; }
+button.badge { cursor: pointer; font: inherit; font-size: .78rem; font-weight: 700; }
+button.badge:hover { border-color: var(--cobalto); }
+body.ocupado { cursor: progress; }
+body.ocupado button, body.ocupado input[type=submit] { pointer-events: none; opacity: .75; }

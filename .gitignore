@@ -1,0 +1,7 @@
+# Configuración local de Supabase para el navegador (ver js/config.example.js)
+js/config.js
+# Estado local de la CLI de Supabase
+supabase/.temp/
+supabase/.branches/
+.env
+node_modules/
