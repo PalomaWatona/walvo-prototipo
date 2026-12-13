@@ -46,7 +46,7 @@ La plataforma es operada por:
 | RUT | **[RUT]** |
 | Domicilio | **[DOMICILIO]** |
 | Representante legal | **[REPRESENTANTE LEGAL]** |
-| Correo de contacto | **[CORREO DE CONTACTO]** |
+| Correo de contacto | contacto.walvo@gmail.com |
 | Teléfono | **[TELÉFONO]** |
 
 En estos términos, "Walvo", "nosotros" y "la plataforma" se refieren a esa sociedad.
@@ -86,9 +86,9 @@ En estos términos, "Walvo", "nosotros" y "la plataforma" se refieren a esa soci
 
 5.2. **Requisitos.** Para crear una cuenta debes ser mayor de 18 años **[POR CONFIRMAR]**, entregar datos verdaderos y mantenerlos al día.
 
-5.3. **Seguridad.** Tu clave es personal. Walvo nunca te la pedirá por correo, chat o teléfono. Si crees que alguien entró a tu cuenta, escríbenos de inmediato a **[CORREO DE CONTACTO]**.
+5.3. **Seguridad.** Tu clave es personal. Walvo nunca te la pedirá por correo, chat o teléfono. Si crees que alguien entró a tu cuenta, escríbenos de inmediato a contacto.walvo@gmail.com.
 
-5.4. **Cierre de cuenta.** Puedes cerrar tu cuenta cuando quieras por el mismo medio en que la creaste o escribiendo a **[CORREO DE CONTACTO]**, sin costo y sin condiciones más difíciles que las que tuviste para abrirla (artículo 17 A de la Ley 19.496). Si tienes servicios en curso, garantías vigentes o saldo disponible, Walvo los terminará de procesar según estos términos.
+5.4. **Cierre de cuenta.** Puedes cerrar tu cuenta cuando quieras por el mismo medio en que la creaste o escribiendo a contacto.walvo@gmail.com, sin costo y sin condiciones más difíciles que las que tuviste para abrirla (artículo 17 A de la Ley 19.496). Si tienes servicios en curso, garantías vigentes o saldo disponible, Walvo los terminará de procesar según estos términos.
 
 ## 6. Prestadores
 
@@ -330,7 +330,7 @@ Los datos solo se usan para los fines para los que se recolectaron (artículo 9 
 
 18.5. **Seguridad.** Walvo cuida tus datos con la debida diligencia (artículo 11 de la Ley 19.628). Los documentos se guardan en almacenamiento privado y el acceso a cada dato se limita a quien lo necesita.
 
-18.6. **Tus derechos.** Puedes pedir gratis información sobre tus datos, su corrección si son erróneos o incompletos, y su eliminación o bloqueo cuando corresponda (artículo 12 de la Ley 19.628), escribiendo a **[CORREO DE PRIVACIDAD]**. Walvo responderá dentro de 2 días hábiles; si no lo hace o rechaza la solicitud, puedes recurrir al juez de letras en lo civil de su domicilio (artículo 16 de la Ley 19.628). Walvo puede conservar los datos que la ley le obliga a guardar, como los registros contables y tributarios.
+18.6. **Tus derechos.** Puedes pedir gratis información sobre tus datos, su corrección si son erróneos o incompletos, y su eliminación o bloqueo cuando corresponda (artículo 12 de la Ley 19.628), escribiendo a contacto.walvo@gmail.com. Walvo responderá dentro de 2 días hábiles; si no lo hace o rechaza la solicitud, puedes recurrir al juez de letras en lo civil de su domicilio (artículo 16 de la Ley 19.628). Walvo puede conservar los datos que la ley le obliga a guardar, como los registros contables y tributarios.
 
 18.7. **Plazo de conservación.** **[DEFINIR CUÁNTO TIEMPO SE GUARDAN LOS DOCUMENTOS DE VERIFICACIÓN, LOS CHATS Y LAS CUENTAS CERRADAS]**
 
@@ -350,7 +350,7 @@ La marca Walvo, el diseño del sitio y su software pertenecen a **[RAZÓN SOCIAL
 
 ## 22. Atención, reclamos y tribunales
 
-22.1. Puedes contactar a Walvo en **[CORREO DE CONTACTO]** o **[TELÉFONO]**. Walvo responderá dentro de **[PLAZO]** días hábiles.
+22.1. Puedes contactar a Walvo en contacto.walvo@gmail.com o **[TELÉFONO]**. Walvo responderá dentro de **[PLAZO]** días hábiles.
 
 22.2. También puedes reclamar ante el Servicio Nacional del Consumidor (SERNAC), en www.sernac.cl, y acudir al tribunal competente según la Ley 19.496.
 
@@ -404,7 +404,7 @@ Fuentes consultadas el 13 de diciembre de 2026: texto refundido de la Ley 19.496
 10. **Edad mínima** para crear una cuenta (5.2): la plataforma no la verifica hoy.
 11. **Criterios de moderación de reseñas** (14.3) y **plazos de conservación de datos** (18.7).
 12. **Proveedores de datos:** confirmar la lista de empresas que tratan datos por cuenta de Walvo y en qué países (18.4).
-13. **Datos de la empresa:** razón social, RUT, domicilio, representante legal, correo de contacto, correo de privacidad, teléfono, sitio web y pasarela de pago.
+13. **Datos de la empresa:** razón social, RUT, domicilio, representante legal, teléfono, sitio web y pasarela de pago.
 14. **Recargas y Ley 20.950.** Con las recargas (sección 16.4), los usuarios entregan dinero a Walvo por adelantado para pagar después, lo que acerca más el saldo a un medio de pago con provisión de fondos (punto 2). Antes de recibir recargas reales, un abogado debería confirmar si Walvo necesita registrarse o autorizarse ante la Comisión para el Mercado Financiero, o si conviene que el saldo lo administre una entidad autorizada. También faltan los datos de la cuenta bancaria de Walvo, el plazo para confirmar transferencias y el contrato de comercio con Transbank.
 
 ## Anexo C. Códigos internos de los motivos de garantía
