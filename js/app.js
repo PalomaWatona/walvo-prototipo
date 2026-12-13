@@ -99,20 +99,35 @@ function tarjetaServicio(s) {
 }
 const vacio = (icono, texto, extra = '') => `<div class="card empty">${ico(icono)}<p>${texto}</p>${extra}</div>`;
 
-const NAV = {
-  cliente: [['#/', 'Inicio'], ['#/servicios', 'Servicios'], ['#/mis-servicios', 'Mis servicios'], ['#/ofrecer', 'Ofrece tus servicios']],
-  prestador: [['#/panel/solicitudes', 'Solicitudes'], ['#/panel/cobros', 'Cobros'], ['#/panel/equipo', 'Equipo'], ['#/panel/servicios', 'Mis servicios']],
-  admin: [['#/admin/resumen', 'Resumen'], ['#/admin/verificaciones', 'Verificaciones'], ['#/admin/disputas', 'Disputas'], ['#/admin/chat', 'Chat marcado']],
+// Quien entra como cliente y quien entra como profesional ven pantallas distintas.
+// Un profesional pasa por la postulación y solo ve su panel completo cuando Walvo lo aprueba.
+const miPrestadorId = () => SESION.prestadorId || SESION.tecnicoDe;
+function etapaPrestador() {
+  if (SESION.prestadorId) return buscarPrestador(SESION.prestadorId)?.estado || 'pendiente';   // pendiente, aprobado, rechazado, suspendido
+  if (SESION.tecnicoDe) return 'tecnico';
+  return 'sin-perfil';
+}
+const TABS_PRESTADOR = {
+  aprobado: [['solicitudes', 'Solicitudes'], ['cobros', 'Cobros'], ['equipo', 'Equipo'], ['servicios', 'Mis servicios']],
+  tecnico: [['solicitudes', 'Mis trabajos']],
+  otro: [['postulacion', 'Mi postulación']],
 };
-const INICIO_ROL = { cliente: '#/', prestador: '#/panel/solicitudes', admin: '#/admin/resumen' };
+const tabsPrestador = () => TABS_PRESTADOR[etapaPrestador()] || TABS_PRESTADOR.otro;
+function navDe(rol) {
+  if (rol === 'prestador') return tabsPrestador().map(([t, n]) => ['#/panel/' + t, n]);
+  if (rol === 'admin') return [['#/admin/resumen', 'Resumen'], ['#/admin/verificaciones', 'Verificaciones'], ['#/admin/disputas', 'Disputas'], ['#/admin/chat', 'Chat marcado']];
+  const base = [['#/', 'Inicio'], ['#/servicios', 'Servicios']];
+  return enNube() && !SESION.usuario ? [...base, ['#/ofrecer', 'Para profesionales']] : [...base, ['#/mis-servicios', 'Mis servicios']];
+}
+const inicioRol = rol => rol === 'admin' ? '#/admin/resumen' : rol === 'prestador' ? '#/panel/' + tabsPrestador()[0][0] : '#/';
 
 function pintarNav(ruta) {
-  $('#nav').innerHTML = NAV[S.rol].map(([h, t]) => {
+  $('#nav').innerHTML = navDe(S.rol).map(([h, t]) => {
     const activo = h === '#/' ? ruta === '/' : ('#' + ruta).startsWith(h);
     return `<a href="${h}"${activo ? ' class="active" aria-current="page"' : ''}>${t}</a>`;
   }).join('');
   const nombreRol = { cliente: 'Cliente', admin: 'Administrador',
-    prestador: prestador(SESION.prestadorId).tipo === 'independiente' ? 'Prestador' : 'Empresa prestadora' };
+    prestador: !miPrestadorId() ? 'Profesional' : prestador(miPrestadorId()).tipo === 'independiente' ? 'Prestador' : 'Empresa prestadora' };
   $('#rol').innerHTML = SESION.roles.map(r => `<option value="${r}">${nombreRol[r]}</option>`).join('');
   $('#rol').value = S.rol;
   $('.role-switch').hidden = SESION.roles.length < 2;
@@ -127,7 +142,9 @@ function pintarCuenta() {
   $('[data-action="reiniciar"]').hidden = nube;
   $('#cuenta').innerHTML = !nube ? ''
     : SESION.usuario
-      ? `<span class="cuenta-nombre" title="${esc(SESION.usuario.correo || '')}">${ico('user')} ${esc(SESION.usuario.nombre.split(' ')[0])}</span><button class="btn sm" data-action="salir">Salir</button>`
+      ? `<span class="cuenta-nombre" title="${esc(SESION.usuario.correo || '')}">${ico('user')} ${esc(SESION.usuario.nombre.split(' ')[0])} <span class="badge">${SESION.perfil === 'prestador' ? 'Profesional' : 'Cliente'}</span></span>
+        <button class="btn sm" data-action="cambiar-perfil" title="Cierra la sesión y te deja entrar con el otro perfil">${SESION.perfil === 'prestador' ? 'Entrar como cliente' : 'Entrar como profesional'}</button>
+        <button class="btn sm" data-action="salir">Salir</button>`
       : '<button class="btn sm primary" data-action="entrar">Entrar</button>';
 }
 const pedirSesion = texto => `<div class="card empty">${ico('lock')}<p>${texto}</p><button class="btn primary" data-action="entrar">Entrar o crear cuenta</button></div>`;
@@ -260,7 +277,12 @@ function vistaServicio(id) {
   if (!s) return vacio('search', 'Este servicio ya no está disponible.', '<a class="btn" href="#/servicios">Ver servicios</a>');
   const p = prestador(s.prestadorId), c = categoria(s.cat);
   const otros = catalogo().filter(x => x.prestadorId === p.id && x.id !== s.id);
-  const formulario = S.rol !== 'cliente'
+  const formulario = SESION.perfil === 'prestador'
+    ? `<div class="note warn">Entraste como profesional, y desde ese perfil no se contratan servicios.</div>
+      <button class="btn primary block" data-action="cambiar-perfil">Entrar como cliente para contratar</button>`
+    : enNube() && SESION.prestadorId && p.id === SESION.prestadorId
+    ? `<div class="note">Este servicio es tuyo, así que no lo puedes contratar.</div>`
+    : S.rol !== 'cliente'
     ? `<div class="note warn">Para contratar, cambia arriba a la vista <strong>Cliente</strong>.</div>`
     : enNube() && !SESION.usuario
       ? `<p class="muted small">Para contratar necesitas una cuenta de Walvo.</p><button class="btn primary block" data-action="entrar">Entrar o crear cuenta</button>`
@@ -491,7 +513,7 @@ function vistaReserva(id) {
   const yo = SESION.usuario?.id;
   const permitido = r && ((S.rol === 'admin' && SESION.esAdmin) || (S.rol === 'cliente' && r.clienteId === yo)
     || (S.rol === 'prestador' && (r.prestadorId === SESION.prestadorId || (yo && r.tecnicoId === yo))));
-  if (!permitido) return vacio('lock', 'Este servicio no está disponible con el rol que elegiste.', `<a class="btn" href="${INICIO_ROL[S.rol]}">Volver al inicio</a>`);
+  if (!permitido) return vacio('lock', 'Este servicio no está disponible con el rol que elegiste.', `<a class="btn" href="${inicioRol(S.rol)}">Volver al inicio</a>`);
   const s = servicio(r.servicioId), p = prestador(r.prestadorId), d = desgloseDe(r), c = categoria(s.cat);
   const [tipo, textoDinero] = estadoDinero(r);
   const volver = S.rol === 'cliente' ? ['#/mis-servicios', 'Mis servicios'] : S.rol === 'prestador' ? ['#/panel/solicitudes', 'Solicitudes'] : ['#/admin/resumen', 'Resumen'];
@@ -542,24 +564,37 @@ function vistaReserva(id) {
   </div>`;
 }
 
-/* ---------- postulación de prestadores ---------- */
+/* ---------- profesionales: página informativa, postulación y estado ---------- */
+const REQUISITOS = `<ul class="list-plain">
+  <li>${ico('check')} Cédula de identidad por ambos lados y una selfie para comparar.</li>
+  <li>${ico('check')} Certificado de antecedentes vigente.</li>
+  <li>${ico('check')} Si eres empresa: RUT e inicio de actividades.</li>
+  <li>${ico('check')} Un administrador de Walvo revisa todo antes de que puedas publicar servicios.</li></ul>`;
+
 function vistaOfrecer(q) {
   if (q.ok) {
     return `<div class="card empty" style="max-width:620px;margin:40px auto">${ico('check')}
       <h1 style="font-size:1.8rem;color:var(--tinta)">Recibimos tu postulación</h1>
       <p>Vamos a revisar tus documentos y comparar tu selfie con tu cédula. Te avisaremos cuando tu perfil esté verificado.</p>
-      ${enNube() ? '<p class="small">Un administrador de Walvo la revisa en Verificaciones.</p>'
-        : '<p class="small">En este prototipo puedes aprobarla tú: cambia arriba a <strong>Administrador</strong> y entra a Verificaciones.</p>'}
+      <p class="small">En este prototipo puedes aprobarla tú: cambia arriba a <strong>Administrador</strong> y entra a Verificaciones.</p>
       <a class="btn" href="#/">Volver al inicio</a></div>`;
   }
-  if (enNube() && !SESION.usuario) return pedirSesion('Para postular como prestador necesitas una cuenta de Walvo. Tus documentos quedan en un archivo privado.');
-  return `
-  <div style="max-width:780px;margin:0 auto">
-    <div class="page-head">
+  const intro = `<div class="page-head">
       <h1>Ofrece tus servicios en Walvo</h1>
-      <p class="muted">No pagas por aparecer. Pagas una comisión de ${COMISION * 100} % solo cuando un servicio ya está pagado, y el dinero llega a tu cuenta sin que tengas que cobrar.</p>
-    </div>
-    <form class="card" data-form="postular">
+      <p class="muted">Walvo es solo para trabajos profesionales: cada prestador pasa por una verificación de identidad y documentos antes de publicar. No pagas por aparecer, solo una comisión de ${COMISION * 100} % cuando un servicio ya está pagado.</p>
+    </div>`;
+  if (!enNube()) return `<div style="max-width:780px;margin:0 auto">${intro}${formularioPostulacion()}</div>`;
+  const accion = !SESION.usuario
+    ? `<div class="btn-row"><button class="btn primary" data-action="registro-prestador">Crear mi cuenta</button>
+        <button class="btn" data-action="entrar" data-perfil="prestador">Entrar como profesional</button></div>`
+    : `<p class="muted small">Entraste como cliente. Para ofrecer servicios entra como profesional; puedes usar el mismo correo.</p>
+      <button class="btn primary" data-action="cambiar-perfil">Entrar como profesional</button>`;
+  return `<div style="max-width:780px;margin:0 auto">${intro}
+    <div class="card"><h2>Qué te vamos a pedir</h2>${REQUISITOS}${accion}</div></div>`;
+}
+
+function formularioPostulacion() {
+  return `<form class="card" data-form="postular">
       <fieldset style="border:0;padding:0;margin:0 0 16px"><legend class="field-label">Tipo de cuenta</legend>
         <div class="check-grid">
           <label class="pay-opt"><input type="radio" name="tipo" value="independiente" checked> Trabajo por mi cuenta</label>
@@ -570,10 +605,11 @@ function vistaOfrecer(q) {
         <label class="field"><span>RUT</span><input name="rut" required placeholder="12.345.678-9" pattern="[0-9.]{7,10}-[0-9kK]" title="Formato 12.345.678-9"></label>
       </div>
       <fieldset style="border:0;padding:0;margin:0 0 16px"><legend class="field-label">Qué servicios ofreces</legend>
+        <p class="muted small" style="margin:0 0 8px">Solo podrás publicar servicios en las categorías que marques aquí y que Walvo apruebe.</p>
         <div class="check-grid">${CATEGORIAS.map(c => `<label class="check"><input type="checkbox" name="categorias" value="${c.id}"> ${ico(c.id)} ${c.nombre}</label>`).join('')}</div></fieldset>
       <fieldset style="border:0;padding:0;margin:0 0 16px"><legend class="field-label">Dónde atiendes</legend>
         <div class="check-grid">${COMUNAS.map(c => `<label class="check"><input type="checkbox" name="comunas" value="${c}"> ${c}</label>`).join('')}</div></fieldset>
-      <label class="field"><span>Tus servicios y precios</span><textarea name="descripcion" required placeholder="Por ejemplo: aseo por bloques de 4 horas a $30.000"></textarea></label>
+      <label class="field"><span>Tu experiencia y tus servicios</span><textarea name="descripcion" required placeholder="Por ejemplo: técnico en climatización certificado, 8 años de experiencia"></textarea></label>
       <h3 style="margin-top:8px">Documentos para verificar tu identidad</h3>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 12px">
         <label class="field"><span>Cédula por ambos lados</span><input type="file" name="doc_cedula" accept="image/*,.pdf"></label>
@@ -581,20 +617,55 @@ function vistaOfrecer(q) {
         <label class="field"><span>Certificado de antecedentes</span><input type="file" name="doc_antecedentes" accept="image/*,.pdf"></label>
         <label class="field"><span>Si eres empresa: RUT e inicio de actividades</span><input type="file" name="doc_empresa" accept="image/*,.pdf"></label>
       </div>
-      <p class="muted small">En este prototipo los archivos no se envían a ningún lado.</p>
+      <p class="muted small">${enNube() ? 'Tus documentos quedan en un archivo privado que solo ve el equipo de Walvo. Si te falta alguno, puedes subirlo después.' : 'En este prototipo los archivos no se envían a ningún lado.'}</p>
       <label class="check plain" style="margin-bottom:20px"><input type="checkbox" required> Acepto los términos y entiendo que presto servicios de forma independiente.</label>
       <button class="btn primary">Enviar postulación</button>
-    </form>
+    </form>`;
+}
+
+// Cuenta profesional que todavía no está aprobada: postula, ve en qué va y sube lo que falte.
+function vistaPostulacion() {
+  const etapa = etapaPrestador();
+  if (etapa === 'sin-perfil') {
+    return `<div style="max-width:780px;margin:0 auto"><div class="page-head"><h1>Completa tu postulación</h1>
+      <p class="muted">Entraste como profesional. Para publicar servicios, Walvo necesita verificar tu identidad y tus documentos.</p></div>
+      ${formularioPostulacion()}</div>`;
+  }
+  const p = prestador(SESION.prestadorId);
+  const etiquetas = { cedula: 'Cédula', selfie: 'Selfie', antecedentes: 'Certificado de antecedentes', empresa: 'RUT e inicio de actividades' };
+  const tipos = p.tipo === 'empresa' ? ['cedula', 'selfie', 'antecedentes', 'empresa'] : ['cedula', 'selfie', 'antecedentes'];
+  const docs = tipos.map(t => SESION.documentos.includes(t)
+    ? `<li>${ico('check')} ${etiquetas[t]}: enviado</li>`
+    : `<li><form data-form="subir-doc" class="chat-form" style="align-items:center"><input type="hidden" name="tipo" value="${t}">
+        <span style="min-width:12ch">${etiquetas[t]}</span><input type="file" name="archivo" required accept="image/*,.pdf" aria-label="${etiquetas[t]}">
+        <button class="btn sm">Subir</button></form></li>`).join('');
+  const estado = {
+    pendiente: ['warn', 'Tu postulación está en revisión', 'Un administrador de Walvo está revisando tus documentos. Cuando te aprobemos, aquí verás tus solicitudes, cobros y servicios.'],
+    rechazado: ['bad', 'No pudimos aprobar tu postulación', 'Revisamos tus documentos y no cumplen lo que pedimos. Escríbenos a soporte si crees que es un error.'],
+    suspendido: ['bad', 'Tu cuenta de prestador está suspendida', 'Mientras esté suspendida no recibes solicitudes ni puedes publicar servicios.'],
+    aprobado: ['ok', 'Tu cuenta está verificada', 'Ya puedes publicar servicios.'],
+  }[etapa] || ['warn', 'Tu postulación está en revisión', ''];
+  return `<div style="max-width:780px;margin:0 auto">
+    <div class="prov-card page-head" style="align-items:center">${avatar(p, true)}<div>
+      <h1 style="font-size:2rem;margin:0 0 6px">${esc(p.nombre)}</h1>
+      <div class="tags"><span class="badge ${p.tipo === 'empresa' ? 'emp' : ''}">${p.tipo === 'empresa' ? 'Empresa' : 'Independiente'}</span><span class="badge">RUT ${esc(p.rut)}</span></div></div></div>
+    <div class="card"><div class="note ${estado[0]}"><strong>${estado[1]}.</strong> ${estado[2]}</div>
+      <dl class="kv" style="margin-top:16px"><dt>Categorías</dt><dd>${p.categorias.map(c => categoria(c).nombre).join(', ') || 'Sin categorías'}</dd>
+      <dt>Comunas</dt><dd>${p.comunas.join(', ') || 'Sin comunas'}</dd></dl></div>
+    ${etapa === 'pendiente' ? `<div class="card"><h2>Documentos</h2><ul class="list-plain">${docs}</ul></div>` : ''}
+    ${etapa === 'aprobado' ? `<a class="btn primary" href="#/panel/solicitudes">Ir a mi panel</a>` : ''}
   </div>`;
 }
 
 /* ---------- empresa prestadora ---------- */
 function vistaPanel(tab) {
-  const p = prestador(SESION.prestadorId);
+  if (tab === 'postulacion') return vistaPostulacion();
+  const p = prestador(miPrestadorId());
+  const esTecnico = etapaPrestador() === 'tecnico';
   const mias = S.reservas.filter(r => r.prestadorId === p.id).sort((a, b) => numeroPedido(b) - numeroPedido(a));
   const cab = `<div class="prov-card page-head" style="align-items:center">${avatar(p, true)}<div>
     <h1 style="font-size:2rem;margin:0 0 6px">${esc(p.nombre)}</h1>
-    <div class="tags">${selloPrestador(p)}${p.tipo === 'empresa' ? `<span class="badge">${ico('team')} ${p.equipo.length} técnicos</span>` : ''}${p.estado !== 'aprobado' ? '<span class="badge warn">Verificación pendiente</span>' : ''}<span class="badge">RUT ${esc(p.rut)}</span></div></div></div>`;
+    <div class="tags">${selloPrestador(p)}${esTecnico ? `<span class="badge">${ico('user')} Técnico: ${esc(SESION.usuario.nombre)}</span>` : p.tipo === 'empresa' ? `<span class="badge">${ico('team')} ${p.equipo.length} técnicos</span>` : ''}${p.estado !== 'aprobado' ? '<span class="badge warn">Verificación pendiente</span>' : ''}<span class="badge">RUT ${esc(p.rut)}</span></div></div></div>`;
   let cuerpo = '';
   if (tab === 'solicitudes') {
     const grupos = [
@@ -603,6 +674,7 @@ function vistaPanel(tab) {
       ['Terminadas', mias.filter(r => ['Garantía vigente', 'Cerrado'].includes(r.estado))],
       ['Rechazadas o canceladas', mias.filter(r => ['Rechazado', 'Vencido', 'Cancelado', 'Reembolsado'].includes(r.estado))],
     ];
+    if (esTecnico) grupos.splice(0, 1);   // las solicitudes nuevas las responde la empresa
     cuerpo = grupos.map(([t, l]) => `<h2 class="group-title">${t} <span class="count">${l.length}</span></h2>` +
       (l.length ? l.map(r => {
         const s = servicio(r.servicioId);
@@ -639,10 +711,33 @@ function vistaPanel(tab) {
     }).join('')}</div>
     <button class="btn" style="margin-top:18px" data-action="aviso" data-texto="En la versión final el técnico recibe una invitación por correo y verifica su identidad.">Invitar técnico</button>`;
   } else {
-    cuerpo = `<div class="grid cols-3">${SERVICIOS.filter(s => s.prestadorId === p.id).map(tarjetaServicio).join('') || '<p class="muted">Todavía no tienes servicios publicados.</p>'}</div>
-    <button class="btn" style="margin-top:18px" data-action="aviso" data-texto="En la versión final agregas el servicio con su precio fijo, la unidad de cobro y lo que incluye.">Agregar servicio</button>`;
+    cuerpo = panelServicios(p);
   }
   return cab + cuerpo;
+}
+
+// Servicios del prestador aprobado: los publica, los pausa y los vuelve a activar.
+function panelServicios(p) {
+  const propios = SERVICIOS.filter(s => s.prestadorId === p.id);
+  const cats = CATEGORIAS.filter(c => p.categorias.includes(c.id));
+  const lista = propios.length ? `<div class="grid cols-3">${propios.map(s => `<div>${tarjetaServicio(s)}
+    <div class="btn-row" style="margin-top:8px;align-items:center">${s.activo === false ? '<span class="badge warn">Pausado</span>' : '<span class="badge ok">Publicado</span>'}
+    <button class="btn sm" data-action="servicio-activo" data-servicio="${s.id}" data-activo="${s.activo === false ? '1' : '0'}">${s.activo === false ? 'Volver a publicar' : 'Pausar'}</button></div></div>`).join('')}</div>`
+    : '<p class="muted">Todavía no tienes servicios publicados.</p>';
+  const form = cats.length ? `<form class="card" data-form="servicio" style="margin-top:24px;max-width:780px">
+    <h2>Agregar servicio</h2>
+    <p class="muted small">Solo puedes publicar en las categorías que Walvo aprobó para ti: ${cats.map(c => c.nombre).join(', ')}.</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 12px">
+      <label class="field"><span>Categoría</span><select name="cat" required>${cats.map(c => `<option value="${c.id}">${c.nombre}</option>`).join('')}</select></label>
+      <label class="field"><span>Nombre del servicio</span><input name="nombre" required maxlength="120" placeholder="Por ejemplo: mantención de aire acondicionado"></label>
+      <label class="field"><span>Precio fijo (CLP)</span><input name="precio" type="number" required min="1000" step="1" inputmode="numeric"></label>
+      <label class="field"><span>Unidad de cobro</span><select name="unidad">${Object.entries(REGLAS.UNIDADES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+      <label class="field"><span>Duración aproximada (minutos)</span><input name="duracion" type="number" min="15" step="15" inputmode="numeric"></label>
+    </div>
+    <label class="field"><span>Qué incluye, una línea por ítem</span><textarea name="incluye" required></textarea></label>
+    <button class="btn primary">Publicar servicio</button></form>`
+    : '<div class="note warn" style="margin-top:18px">Tu perfil no tiene categorías aprobadas. Escríbele a Walvo para revisarlas.</div>';
+  return lista + form;
 }
 
 /* ---------- administración ---------- */
@@ -708,13 +803,14 @@ function render() {
   const zona = partes[0];
   if (!SESION.roles.includes(S.rol)) S.rol = SESION.roles[0];
 
-  // Cada rol ve sus pantallas; las fichas públicas y el detalle de un pedido son compartidos.
-  const compartidas = ['servicio', 'prestador', 'reserva'];
+  // Cada rol ve sus pantallas; las fichas públicas y el detalle de un pedido son compartidos (el detalle revisa quién lo pide).
+  // Un profesional sin aprobar solo ve su postulación.
   const deCliente = [undefined, 'servicios', 'mis-servicios', 'ofrecer'];
-  if ((S.rol !== 'cliente' && deCliente.includes(zona)) || (S.rol !== 'prestador' && zona === 'panel') || (S.rol !== 'admin' && zona === 'admin')
-    || (zona === 'panel' && !SESION.prestadorId) || (zona === 'admin' && !SESION.esAdmin)) {
-    if (!compartidas.includes(zona)) { location.replace(INICIO_ROL[S.rol]); return; }
-  }
+  const permitida = zona === 'panel' ? S.rol === 'prestador' && tabsPrestador().some(([t]) => t === partes[1])
+    : zona === 'admin' ? S.rol === 'admin' && SESION.esAdmin
+    : deCliente.includes(zona) ? S.rol === 'cliente'
+    : true;
+  if (!permitida) { location.replace(inicioRol(S.rol)); return; }
 
   let html;
   switch (zona) {
@@ -725,9 +821,9 @@ function render() {
     case 'mis-servicios': html = vistaMisServicios(); break;
     case 'reserva': html = vistaReserva(partes[1]); break;
     case 'ofrecer': html = vistaOfrecer(q); break;
-    case 'panel': html = vistaPanel(['solicitudes', 'cobros', 'equipo', 'servicios'].includes(partes[1]) ? partes[1] : 'solicitudes'); break;
+    case 'panel': html = vistaPanel(partes[1]); break;
     case 'admin': html = vistaAdmin(['resumen', 'verificaciones', 'disputas', 'chat'].includes(partes[1]) ? partes[1] : 'resumen'); break;
-    default: html = vacio('pin', 'Esta página no existe.', `<a class="btn" href="${INICIO_ROL[S.rol]}">Ir al inicio</a>`);
+    default: html = vacio('pin', 'Esta página no existe.', `<a class="btn" href="${inicioRol(S.rol)}">Ir al inicio</a>`);
   }
   pintarNav('/' + partes.join('/'));
   const app = $('#app');
@@ -758,13 +854,18 @@ function abrirPago(datos) {
 }
 
 /* ---------- entrar o crear cuenta (solo con Supabase) ---------- */
-function abrirLogin(modo = 'entrar') {
+// perfil: con qué entra la persona. Es el mismo correo para los dos; cada perfil tiene sus propias pantallas.
+function abrirLogin(modo = 'entrar', perfil = 'cliente', correo = '') {
   const nuevo = modo === 'registrar';
   const m = $('#modal');
   m.innerHTML = `<form class="modal-body" data-form="${modo}" method="dialog">
     <div class="modal-head"><h2 style="margin:0">${nuevo ? 'Crea tu cuenta' : 'Entra a Walvo'}</h2><button type="button" class="icon-btn" data-action="cerrar-modal" aria-label="Cerrar">${ico('x')}</button></div>
-    ${nuevo ? '<label class="field"><span>Nombre y apellido</span><input name="nombre" required autocomplete="name"></label>' : ''}
-    <label class="field"><span>Correo</span><input name="correo" type="email" required autocomplete="email"></label>
+    <fieldset style="border:0;padding:0;margin:0 0 14px"><legend class="field-label">${nuevo ? '¿Para qué vas a usar Walvo?' : '¿Cómo quieres entrar?'}</legend>
+      <label class="pay-opt"><input type="radio" name="perfil" value="cliente"${perfil !== 'prestador' ? ' checked' : ''}> <span><strong>Como cliente</strong><br><span class="muted small">Para contratar servicios</span></span></label>
+      <label class="pay-opt"><input type="radio" name="perfil" value="prestador"${perfil === 'prestador' ? ' checked' : ''}> <span><strong>Como profesional</strong><br><span class="muted small">Para ofrecer servicios. Walvo verifica tu identidad y documentos antes de que publiques</span></span></label>
+      <p class="muted small" style="margin:6px 0 0">Puedes usar el mismo correo y la misma clave para los dos.</p></fieldset>
+    ${nuevo ? `<label class="field"><span>Nombre y apellido</span><input name="nombre" required autocomplete="name"></label>` : ''}
+    <label class="field"><span>Correo</span><input name="correo" type="email" required autocomplete="email" value="${esc(correo)}"></label>
     <label class="field"><span>Clave</span><input name="clave" type="password" required minlength="8" autocomplete="${nuevo ? 'new-password' : 'current-password'}"></label>
     <button class="btn primary block">${nuevo ? 'Crear cuenta' : 'Entrar'}</button>
     <p class="muted small" style="margin:14px 0 0;text-align:center">${nuevo
@@ -772,8 +873,10 @@ function abrirLogin(modo = 'entrar') {
       : '¿Primera vez en Walvo? <button type="button" class="link-btn" data-action="registro">Crea tu cuenta</button>'}</p>
   </form>`;
   if (!m.open) m.showModal();
-  m.querySelector('input').focus();
+  m.querySelector(nuevo ? 'input[name="nombre"]' : correo ? 'input[name="clave"]' : 'input[name="correo"]').focus();
 }
+// Al pasar de "Entra" a "Crea tu cuenta" dentro del mismo cuadro se mantiene el perfil marcado.
+const perfilDe = el => el.dataset.perfil || ($('#modal').open && $('#modal').querySelector('input[name="perfil"]:checked')?.value) || 'cliente';
 
 /* ---------- acciones ---------- */
 const NADA = Symbol('sin cambios');   // la acción no cambió datos: no hace falta recargar
@@ -789,6 +892,8 @@ function textoError(e) {
     [/rate limit/i, 'Demasiados intentos seguidos. Espera un momento y vuelve a probar.'],
     [/Failed to fetch|NetworkError|Load failed/i, 'No pudimos conectar con Supabase. Revisa tu conexión.'],
     [/JWT|token is expired/i, 'Tu sesión venció. Vuelve a entrar.'],
+    [/row-level security/i, 'No tienes permiso para hacer eso. Solo un prestador aprobado publica servicios, y solo en sus categorías.'],
+    [/permission denied/i, 'No tienes permiso para hacer eso.'],
   ];
   return (traducciones.find(([re]) => re.test(m)) || [null, m])[1];
 }
@@ -824,12 +929,29 @@ const ACCIONES = {
   },
   'cerrar-modal'() { $('#modal').close(); return NADA; },
   aviso(el) { toast(el.dataset.texto); return NADA; },
-  entrar() { abrirLogin('entrar'); return NADA; },
-  registro() { abrirLogin('registrar'); return NADA; },
+  entrar(el) { abrirLogin('entrar', perfilDe(el)); return NADA; },
+  registro(el) { abrirLogin('registrar', perfilDe(el)); return NADA; },
+  // Cada perfil se abre con su propio inicio de sesión: se cierra la sesión y se pide la clave de nuevo.
+  async 'cambiar-perfil'() {
+    const otro = SESION.perfil === 'prestador' ? 'cliente' : 'prestador';
+    const correo = SESION.usuario?.correo || '';
+    await Datos.salir();
+    await Datos.recargar();
+    pintarCuenta();
+    location.hash = '#/';
+    abrirLogin('entrar', otro, correo);
+    return NADA;
+  },
+  'registro-prestador'() { abrirLogin('registrar', 'prestador'); return NADA; },
+  async 'servicio-activo'(el) {
+    const activo = el.dataset.activo === '1';
+    await Datos.cambiarServicio(el.dataset.servicio, activo);
+    toast(activo ? 'Servicio publicado de nuevo' : 'Servicio pausado: ya no aparece en el catálogo');
+  },
   async salir() {
     await Datos.salir();
     toast('Cerraste tu sesión');
-    location.hash = INICIO_ROL.cliente;
+    location.hash = '#/';
   },
   async cancelar(el, r) { await Datos.cancelar(r); toast('Servicio cancelado. Te devolvimos el pago completo.'); },
   async aceptar(el, r) {
@@ -890,19 +1012,33 @@ const FORMULARIOS = {
     await Datos.postular(f, d);
     await Datos.recargar();
     pintarCuenta();
-    ir('#/ofrecer?ok=1');
+    if (enNube()) toast('Recibimos tu postulación. Te avisaremos cuando esté revisada.');
+    ir(enNube() ? '#/panel/postulacion' : '#/ofrecer?ok=1');
     return NADA;
   },
+  async 'subir-doc'(f, d) {
+    await Datos.subirDocumento(SESION.prestadorId, d.tipo, f.querySelector('input[type="file"]').files[0]);
+    toast('Documento enviado');
+  },
+  async servicio(f, d) {
+    await Datos.crearServicio({ cat: d.cat, nombre: d.nombre.trim(), precio: Number(d.precio), unidad: d.unidad,
+      duracionMin: d.duracion ? Number(d.duracion) : null, incluye: d.incluye.split('\n').map(x => x.trim()).filter(Boolean) });
+    toast('Servicio publicado');
+  },
   async entrar(f, d) {
-    await Datos.entrar(d.correo.trim(), d.clave);
+    await Datos.entrar(d.correo.trim(), d.clave, d.perfil);
     $('#modal').close();
     toast(`Hola, ${SESION.usuario.nombre.split(' ')[0]}`);
+    await Datos.recargar();
+    ir(inicioRol(S.rol));
   },
   async registrar(f, d) {
-    const dentro = await Datos.registrar(d.nombre.trim(), d.correo.trim(), d.clave);
+    const dentro = await Datos.registrar(d.nombre.trim(), d.correo.trim(), d.clave, d.perfil);
     $('#modal').close();
-    toast(dentro ? 'Cuenta creada. Ya puedes contratar.' : 'Te enviamos un correo para confirmar tu cuenta. Ábrelo y vuelve a entrar.');
-    if (!dentro) return NADA;
+    if (!dentro) { toast('Te enviamos un correo para confirmar tu cuenta. Ábrelo y vuelve a entrar.'); return NADA; }
+    toast(SESION.perfil === 'prestador' ? 'Cuenta creada. Completa tu postulación para que te verifiquemos.' : 'Cuenta creada. Ya puedes contratar.');
+    await Datos.recargar();
+    ir(inicioRol(S.rol));
   },
 };
 
@@ -930,7 +1066,7 @@ document.addEventListener('submit', e => {
 $('#rol').addEventListener('change', e => {
   S.rol = e.target.value;
   if (enNube()) localStorage.setItem('walvo-rol', S.rol); else guardar();
-  ir(INICIO_ROL[S.rol]);
+  ir(inicioRol(S.rol));
 });
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') e.target.close(); });
 
