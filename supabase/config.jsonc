@@ -449,6 +449,15 @@
     }
   },
 
+  // Edge Functions de Walvo. La integración de GitHub de Supabase publica las que están declaradas aquí al
+  // fusionar a main. Las dos comprueban ellas mismas quién las llama (ver supabase/functions/*/logica.ts):
+  // avisar-postulacion la usa el formulario público sin sesión, y aprobar-postulacion valida la sesión del
+  // administrador con auth.getUser(), porque la clave pública nueva (sb_publishable_...) no es un JWT.
+  "functions": {
+    "avisar-postulacion": { "verify_jwt": false },
+    "aprobar-postulacion": { "verify_jwt": false }
+  },
+
   "edge_runtime": {
     "enabled": true,
     // Supported request policies: `oneshot`, `per_worker`.

@@ -141,10 +141,10 @@ function pintarCuenta() {
   $('[data-action="reiniciar"]').hidden = nube;
   $('#cuenta').innerHTML = !nube ? ''
     : SESION.usuario
-      ? `<span class="cuenta-nombre" title="${esc(SESION.usuario.correo || '')}">${ico('user')} ${esc(SESION.usuario.nombre.split(' ')[0])} <span class="badge">${SESION.perfil === 'prestador' ? 'Profesional' : 'Cliente'}</span></span>
-        <button class="btn sm" data-action="cambiar-perfil" title="Cierra la sesión y te deja entrar con el otro perfil">${SESION.perfil === 'prestador' ? 'Entrar como cliente' : 'Entrar como profesional'}</button>
+      ? `<span class="cuenta-nombre" title="${esc(SESION.usuario.correo || '')}">${ico('user')} ${esc(SESION.usuario.nombre.split(' ')[0])} <span class="badge">${PORTAL === 'prestador' ? 'Prestador' : 'Cliente'}</span></span>
         <button class="btn sm" data-action="salir">Salir</button>`
-      : '<button class="btn sm primary" data-action="entrar">Entrar</button>';
+      // En el acceso de prestadores el formulario para entrar ya está en la página.
+      : PORTAL === 'prestador' ? '' : '<button class="btn sm primary" data-action="entrar">Entrar</button>';
 }
 const pedirSesion = texto => `<div class="card empty">${ico('lock')}<p>${texto}</p><button class="btn primary" data-action="entrar">Entrar o crear cuenta</button></div>`;
 
@@ -276,10 +276,7 @@ function vistaServicio(id) {
   if (!s) return vacio('search', 'Este servicio ya no está disponible.', '<a class="btn" href="#/servicios">Ver servicios</a>');
   const p = prestador(s.prestadorId), c = categoria(s.cat);
   const otros = catalogo().filter(x => x.prestadorId === p.id && x.id !== s.id);
-  const formulario = SESION.perfil === 'prestador'
-    ? `<div class="note warn">Entraste como profesional, y desde ese perfil no se contratan servicios.</div>
-      <button class="btn primary block" data-action="cambiar-perfil">Entrar como cliente para contratar</button>`
-    : enNube() && SESION.prestadorId && p.id === SESION.prestadorId
+  const formulario = enNube() && SESION.prestadorId && p.id === SESION.prestadorId
     ? `<div class="note">Este servicio es tuyo, así que no lo puedes contratar.</div>`
     : S.rol !== 'cliente'
     ? `<div class="note warn">Para contratar, cambia arriba a la vista <strong>Cliente</strong>.</div>`
@@ -571,26 +568,27 @@ const REQUISITOS = `<ul class="list-plain">
   <li>${ico('check')} Si eres empresa: RUT e inicio de actividades.</li>
   <li>${ico('check')} Un administrador de Walvo revisa todo antes de que puedas publicar servicios.</li></ul>`;
 
+// Formulario público para postular como prestador. No crea una cuenta: la postulación queda pendiente y le llega un
+// aviso al administrador. Recién cuando la aprueba se crea la cuenta del prestador, que entra por prestadores.html.
 function vistaOfrecer(q) {
   if (q.ok) {
+    const r = vistaOfrecer.resultado || {};
     return `<div class="card empty" style="max-width:620px;margin:40px auto">${ico('check')}
       <h1 style="font-size:1.8rem;color:var(--tinta)">Recibimos tu postulación</h1>
-      <p>Vamos a revisar tus documentos y comparar tu selfie con tu cédula. Te avisaremos cuando tu perfil esté verificado.</p>
-      <p class="small">En este prototipo puedes aprobarla tú: cambia arriba a <strong>Administrador</strong> y entra a Verificaciones.</p>
+      <p>Vamos a revisar tus datos y tus documentos. Si la aprobamos, te llegará un correo con el enlace para crear tu clave y entrar al acceso de prestadores.</p>
+      ${r.documentosFallidos?.length ? `<p class="note warn small">No pudimos subir: ${esc(r.documentosFallidos.join(', '))}. Te los pediremos al revisar tu postulación.</p>` : ''}
+      ${enNube() ? '' : '<p class="small">En este prototipo puedes aprobarla tú: cambia arriba a <strong>Administrador</strong> y entra a Verificaciones.</p>'}
       <a class="btn" href="#/">Volver al inicio</a></div>`;
   }
   const intro = `<div class="page-head">
       <h1>Ofrece tus servicios en Walvo</h1>
       <p class="muted">Walvo es solo para trabajos profesionales: cada prestador pasa por una verificación de identidad y documentos antes de publicar. No pagas por aparecer, solo una comisión de ${COMISION * 100} % cuando un servicio ya está pagado.</p>
     </div>`;
-  if (!enNube()) return `<div style="max-width:780px;margin:0 auto">${intro}${formularioPostulacion()}</div>`;
-  const accion = !SESION.usuario
-    ? `<div class="btn-row"><button class="btn primary" data-action="registro-prestador">Crear mi cuenta</button>
-        <button class="btn" data-action="entrar" data-perfil="prestador">Entrar como profesional</button></div>`
-    : `<p class="muted small">Entraste como cliente. Para ofrecer servicios entra como profesional; puedes usar el mismo correo.</p>
-      <button class="btn primary" data-action="cambiar-perfil">Entrar como profesional</button>`;
   return `<div style="max-width:780px;margin:0 auto">${intro}
-    <div class="card"><h2>Qué te vamos a pedir</h2>${REQUISITOS}${accion}</div></div>`;
+    <div class="card"><h2>Cómo funciona</h2>${REQUISITOS}
+      <p class="muted small" style="margin:8px 0 0">Envías este formulario y queda pendiente. Si te aprobamos, te mandamos a tu correo el enlace para crear tu clave y entrar como prestador.
+      ${enNube() ? `¿Ya te aprobaron? <a href="${esc(urlPortalPrestadores())}">Entra al acceso de prestadores</a>.` : ''}</p></div>
+    ${formularioPostulacion()}</div>`;
 }
 
 function formularioPostulacion() {
@@ -601,9 +599,15 @@ function formularioPostulacion() {
           <label class="pay-opt"><input type="radio" name="tipo" value="empresa"> Empresa con técnicos</label>
         </div></fieldset>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 12px">
-        <label class="field"><span>Nombre o razón social</span><input name="nombre" required></label>
+        <label class="field"><span>Nombre o razón social</span><input name="nombre" required maxlength="120"></label>
         <label class="field"><span>RUT</span><input name="rut" required placeholder="12.345.678-9" pattern="[0-9.]{7,10}-[0-9kK]" title="Formato 12.345.678-9"></label>
+        <label class="field"><span>Nombre de contacto</span><input name="contacto" required maxlength="120" autocomplete="name"
+          value="${esc(SESION.usuario?.nombre || '')}"></label>
+        <label class="field"><span>Correo</span><input name="correo" type="email" required autocomplete="email"
+          value="${esc(SESION.usuario?.correo || '')}"></label>
+        <label class="field"><span>Teléfono (opcional)</span><input name="telefono" type="tel" maxlength="20" autocomplete="tel" placeholder="+56 9 1234 5678"></label>
       </div>
+      <p class="muted small" style="margin:-4px 0 14px">Si te aprobamos, este correo será tu usuario para entrar como prestador.</p>
       <fieldset style="border:0;padding:0;margin:0 0 16px"><legend class="field-label">Qué servicios ofreces</legend>
         <p class="muted small" style="margin:0 0 8px">Solo podrás publicar servicios en las categorías que marques aquí y que Walvo apruebe.</p>
         <div class="check-grid">${CATEGORIAS.map(c => `<label class="check"><input type="checkbox" name="categorias" value="${c.id}"> ${ico(c.id)} ${c.nombre}</label>`).join('')}</div></fieldset>
@@ -617,7 +621,7 @@ function formularioPostulacion() {
         <label class="field"><span>Certificado de antecedentes</span><input type="file" name="doc_antecedentes" accept="image/*,.pdf"></label>
         <label class="field"><span>Si eres empresa: RUT e inicio de actividades</span><input type="file" name="doc_empresa" accept="image/*,.pdf"></label>
       </div>
-      <p class="muted small">${enNube() ? 'Tus documentos quedan en un archivo privado que solo ve el equipo de Walvo. Si te falta alguno, puedes subirlo después.' : 'En este prototipo los archivos no se envían a ningún lado.'}</p>
+      <p class="muted small">${enNube() ? 'Tus documentos quedan en un archivo privado que solo ve el equipo de Walvo. Cada archivo puede pesar hasta 10 MB.' : 'En este prototipo los archivos no se envían a ningún lado.'}</p>
       <label class="check plain" style="margin-bottom:20px"><input type="checkbox" required> Acepto los términos y entiendo que presto servicios de forma independiente.</label>
       <button class="btn primary">Enviar postulación</button>
     </form>`;
@@ -627,8 +631,8 @@ function formularioPostulacion() {
 function vistaPostulacion() {
   const etapa = etapaPrestador();
   if (etapa === 'sin-perfil') {
-    return `<div style="max-width:780px;margin:0 auto"><div class="page-head"><h1>Completa tu postulación</h1>
-      <p class="muted">Entraste como profesional. Para publicar servicios, Walvo necesita verificar tu identidad y tus documentos.</p></div>
+    return enNube() ? vistaSinAcceso() : `<div style="max-width:780px;margin:0 auto"><div class="page-head"><h1>Completa tu postulación</h1>
+      <p class="muted">Para publicar servicios, Walvo necesita verificar tu identidad y tus documentos.</p></div>
       ${formularioPostulacion()}</div>`;
   }
   const p = prestador(SESION.prestadorId);
@@ -655,6 +659,40 @@ function vistaPostulacion() {
     ${etapa === 'pendiente' ? `<div class="card"><h2>Documentos</h2><ul class="list-plain">${docs}</ul></div>` : ''}
     ${etapa === 'aprobado' ? `<a class="btn primary" href="#/panel/solicitudes">Ir a mi panel</a>` : ''}
   </div>`;
+}
+
+/* ---------- acceso de prestadores (prestadores.html) ---------- */
+function vistaAccesoPrestadores() {
+  return `<div style="max-width:460px;margin:40px auto">
+    <div class="page-head"><h1>Acceso de prestadores</h1>
+      <p class="muted">Entra con el correo con que postulaste y la clave que creaste con el enlace que te enviamos.</p></div>
+    <form class="card" data-form="entrar">
+      <label class="field"><span>Correo</span><input name="correo" type="email" required autocomplete="email"></label>
+      <label class="field"><span>Clave</span><input name="clave" type="password" required minlength="8" autocomplete="current-password"></label>
+      <button class="btn primary block">Entrar</button>
+      <p class="muted small" style="margin:14px 0 0;text-align:center"><button type="button" class="link-btn" data-action="olvide-clave">Olvidé mi clave</button></p>
+    </form>
+    <p class="muted small" style="text-align:center">¿Todavía no eres prestador de Walvo? <a href="${esc(new URL('index.html#/ofrecer', location.href).href)}">Envía tu postulación</a>.</p>
+  </div>`;
+}
+// Cuenta sin un perfil de prestador aprobado: no ve nada del panel.
+function vistaSinAcceso() {
+  return `<div class="card empty" style="max-width:620px;margin:40px auto">${ico('lock')}
+    <h1 style="font-size:1.6rem;color:var(--tinta)">Esta cuenta no tiene acceso de prestador</h1>
+    <p>Al acceso de prestadores solo entran cuentas que Walvo aprobó. Si ya enviaste tu postulación, te avisaremos por correo cuando esté revisada.</p>
+    <div class="btn-row" style="justify-content:center"><a class="btn" href="${esc(new URL('index.html#/ofrecer', location.href).href)}">Postular como prestador</a>
+      <button class="btn" data-action="salir">Salir</button></div></div>`;
+}
+// Se abre con el enlace del correo (aprobación o "olvidé mi clave"): la persona elige su clave.
+function vistaCrearClave() {
+  return `<div style="max-width:460px;margin:40px auto">
+    <div class="page-head"><h1>Crea tu clave</h1>
+      <p class="muted">Tu usuario es ${esc(SESION.usuario?.correo || 'tu correo')}. Elige una clave de al menos 8 caracteres.</p></div>
+    <form class="card" data-form="crear-clave">
+      <label class="field"><span>Clave nueva</span><input name="clave" type="password" required minlength="8" autocomplete="new-password"></label>
+      <label class="field"><span>Repite la clave</span><input name="repetida" type="password" required minlength="8" autocomplete="new-password"></label>
+      <button class="btn primary block">Guardar clave</button>
+    </form></div>`;
 }
 
 /* ---------- empresa prestadora ---------- */
@@ -784,11 +822,13 @@ function vistaAdmin(tab) {
         <div class="req-title">${esc(p.nombre)} <span class="badge ${p.tipo === 'empresa' ? 'emp' : ''}">${p.tipo === 'empresa' ? 'Empresa' : 'Independiente'}</span>
         <span class="badge ${p.estado === 'Aprobado' ? 'ok' : p.estado === 'Rechazado' ? 'bad' : 'warn'}">${p.estado}</span></div>
         <div class="meta"><span>RUT ${esc(p.rut)}</span><span>${ico('pin')} ${p.comunas.join(', ') || 'Sin comunas'}</span><span>${ico('cal')} ${fMomento(p.fecha)}</span></div>
+        ${p.correo ? `<div class="meta"><span>${ico('user')} ${esc(p.contacto || '')}</span><span>${esc(p.correo)}</span>${p.telefono ? `<span>${esc(p.telefono)}</span>` : ''}</div>` : ''}
         <p class="small" style="margin:8px 0">${p.categorias.map(c => categoria(c)?.nombre).filter(Boolean).join(', ') || 'Sin categoría'}. ${esc(p.descripcion)}</p>
+        ${p.motivo ? `<p class="small muted" style="margin:0 0 8px">Motivo del rechazo: ${esc(p.motivo)}</p>` : ''}
         <div class="tags">${p.documentos.length ? p.documentos.map(d => typeof d === 'string' ? `<span class="badge">${ico('check')} ${esc(d)}</span>`
-          : d.ruta ? `<button class="badge" data-action="ver-doc" data-ruta="${esc(d.ruta)}">${ico('check')} ${esc(d.nombre)}, ver</button>`
-          : `<span class="badge">${ico('check')} ${esc(d.nombre)}</span>`).join('') : '<span class="badge bad">Sin documentos</span>'}</div></div>
-        ${p.estado === 'Pendiente' ? `<div class="btn-row"><button class="btn primary sm" data-action="verificar" data-ok="1" data-id="${p.id}">Aprobar</button><button class="btn danger sm" data-action="verificar" data-ok="0" data-id="${p.id}">Rechazar</button></div>` : '<span></span>'}
+          : d.ruta ? `<button class="badge" data-action="ver-doc" data-ruta="${esc(d.ruta)}" data-bucket="${esc(d.bucket || 'documentos')}">${ico('check')} ${esc(d.nombre)}, ver</button>`
+          : `<span class="badge">${ico('check')} ${esc(d.nombre)}</span>`).join('') : `<span class="badge ${p.estado === 'Pendiente' ? 'bad' : ''}">Sin documentos</span>`}</div></div>
+        ${botonesVerificacion(p)}
       </div>`).join('') : vacio('check', 'No hay postulaciones por revisar.');
   } else if (tab === 'disputas') {
     const ds = R.filter(r => r.estado === 'En disputa' || r.reclamo);
@@ -808,6 +848,35 @@ function vistaAdmin(tab) {
   return `<div class="page-head"><h1>${titulos[tab]}</h1></div>${cuerpo}`;
 }
 
+// Las postulaciones del formulario se aprueban con la Edge Function que crea la cuenta del prestador.
+function botonesVerificacion(p) {
+  if (enNube() && p.origen === 'formulario') {
+    if (p.estado === 'Pendiente') return `<div class="btn-row"><button class="btn primary sm" data-action="aprobar-postulacion" data-postulacion="${p.id}">Aprobar y crear cuenta</button>
+      <button class="btn danger sm" data-action="rechazar-postulacion" data-postulacion="${p.id}">Rechazar</button></div>`;
+    if (p.estado === 'Aprobado') return `<div class="btn-row"><button class="btn sm" data-action="nuevo-enlace" data-postulacion="${p.id}" title="Para un prestador que no recibió el correo o al que se le venció el enlace">Nuevo enlace de acceso</button></div>`;
+    return '<span></span>';
+  }
+  return p.estado === 'Pendiente' ? `<div class="btn-row"><button class="btn primary sm" data-action="verificar" data-ok="1" data-id="${p.id}">Aprobar</button><button class="btn danger sm" data-action="verificar" data-ok="0" data-id="${p.id}">Rechazar</button></div>` : '<span></span>';
+}
+// Resultado de aprobar: si el correo al prestador no salió, el administrador copia el enlace y se lo manda él.
+function mostrarAprobacion(r, nombre) {
+  const m = $('#modal');
+  const cuerpo = r.enlace
+    ? `<p>${r.cuentaNueva ? 'Creamos la cuenta' : 'La cuenta ya existía'} con el correo <strong>${esc(r.correo)}</strong>, pero no pudimos enviarle el correo automático.
+        Mándale este enlace tú mismo. Con él crea su clave y entra como prestador. Sirve una sola vez y vence en una hora (o lo que diga «Email OTP Expiration» en Supabase).</p>
+       <label class="field"><span>Enlace para crear su clave</span><input readonly value="${esc(r.enlace)}" onclick="this.select()"></label>
+       <button type="button" class="btn block" data-action="copiar-enlace">Copiar enlace</button>`
+    : r.correoEnviado
+    ? `<p>Le enviamos a <strong>${esc(r.correo)}</strong> el enlace para crear su clave. Después entra por el acceso de prestadores.</p>`
+    : `<p>La cuenta de <strong>${esc(r.correo)}</strong> ya tenía clave, así que puede entrar con ella por el acceso de prestadores.</p>`;
+  m.innerHTML = `<div class="modal-body">
+    <div class="modal-head"><h2 style="margin:0">${esc(nombre)} quedó aprobado</h2><button type="button" class="icon-btn" data-action="cerrar-modal" aria-label="Cerrar">${ico('x')}</button></div>
+    ${cuerpo}
+    <p class="muted small" style="margin-top:14px">Acceso de prestadores: <a href="${esc(r.portal)}" target="_blank" rel="noopener">${esc(r.portal)}</a></p>
+  </div>`;
+  if (!m.open) m.showModal();
+}
+
 /* ---------- enrutador ---------- */
 function render() {
   const [ruta, qs] = (location.hash.slice(1) || '/').split('?');
@@ -816,9 +885,21 @@ function render() {
   const zona = partes[0];
   if (!SESION.roles.includes(S.rol)) S.rol = SESION.roles[0];
 
+  // Con el enlace del correo, antes de todo la persona crea su clave.
+  if (enNube() && ENLACE_CLAVE && SESION.usuario) { $('#nav').innerHTML = ''; $('#app').innerHTML = vistaCrearClave(); render._ultima = location.hash; return; }
+  // Acceso de prestadores: sin sesión, solo el formulario para entrar; con una cuenta sin aprobar, nada del panel.
+  if (enNube() && PORTAL === 'prestador' && (!SESION.usuario || !SESION.accesoPrestador)) {
+    $('#nav').innerHTML = '';
+    $('#app').innerHTML = SESION.usuario ? vistaSinAcceso() : vistaAccesoPrestadores();
+    render._ultima = location.hash;
+    return;
+  }
+
   // Cada rol ve sus pantallas; las fichas públicas y el detalle de un pedido son compartidos (el detalle revisa quién lo pide).
   // Un profesional sin aprobar solo ve su postulación.
   const deCliente = [undefined, 'servicios', 'mis-servicios', 'ofrecer'];
+  // En el acceso de prestadores no se contrata: el catálogo y la postulación están en el link principal.
+  if (enNube() && PORTAL === 'prestador' && (deCliente.includes(zona) || zona === 'servicio')) { location.replace(inicioRol(S.rol)); return; }
   const permitida = zona === 'panel' ? S.rol === 'prestador' && tabsPrestador().some(([t]) => t === partes[1])
     : zona === 'admin' ? S.rol === 'admin' && SESION.esAdmin
     : deCliente.includes(zona) ? S.rol === 'cliente'
@@ -867,29 +948,30 @@ function abrirPago(datos) {
 }
 
 /* ---------- entrar o crear cuenta (solo con Supabase) ---------- */
-// perfil: con qué entra la persona. Es el mismo correo para los dos; cada perfil tiene sus propias pantallas.
+// En el link principal se entra y se crea cuenta solo como cliente. Para ofrecer servicios se envía el formulario
+// de postulación; los prestadores aprobados entran por prestadores.html.
 function abrirLogin(modo = 'entrar', perfil = 'cliente', correo = '') {
   const nuevo = modo === 'registrar';
   const m = $('#modal');
   m.innerHTML = `<form class="modal-body" data-form="${modo}" method="dialog">
-    <div class="modal-head"><h2 style="margin:0">${nuevo ? 'Crea tu cuenta' : 'Entra a Walvo'}</h2><button type="button" class="icon-btn" data-action="cerrar-modal" aria-label="Cerrar">${ico('x')}</button></div>
-    <fieldset style="border:0;padding:0;margin:0 0 14px"><legend class="field-label">${nuevo ? '¿Para qué vas a usar Walvo?' : '¿Cómo quieres entrar?'}</legend>
-      <label class="pay-opt"><input type="radio" name="perfil" value="cliente"${perfil !== 'prestador' ? ' checked' : ''}> <span><strong>Como cliente</strong><br><span class="muted small">Para contratar servicios</span></span></label>
-      <label class="pay-opt"><input type="radio" name="perfil" value="prestador"${perfil === 'prestador' ? ' checked' : ''}> <span><strong>Como profesional</strong><br><span class="muted small">Para ofrecer servicios. Walvo verifica tu identidad y documentos antes de que publiques</span></span></label>
-      <p class="muted small" style="margin:6px 0 0">Puedes usar el mismo correo y la misma clave para los dos.</p></fieldset>
+    <div class="modal-head"><h2 style="margin:0">${nuevo ? 'Crea tu cuenta de cliente' : 'Entra como cliente'}</h2><button type="button" class="icon-btn" data-action="cerrar-modal" aria-label="Cerrar">${ico('x')}</button></div>
+    <p class="muted small" style="margin:0 0 14px">Para contratar servicios en Walvo.</p>
     ${nuevo ? `<label class="field"><span>Nombre y apellido</span><input name="nombre" required autocomplete="name"></label>` : ''}
     <label class="field"><span>Correo</span><input name="correo" type="email" required autocomplete="email" value="${esc(correo)}"></label>
     <label class="field"><span>Clave</span><input name="clave" type="password" required minlength="8" autocomplete="${nuevo ? 'new-password' : 'current-password'}"></label>
     <button class="btn primary block">${nuevo ? 'Crear cuenta' : 'Entrar'}</button>
     <p class="muted small" style="margin:14px 0 0;text-align:center">${nuevo
       ? '¿Ya tienes cuenta? <button type="button" class="link-btn" data-action="entrar">Entra aquí</button>'
-      : '¿Primera vez en Walvo? <button type="button" class="link-btn" data-action="registro">Crea tu cuenta</button>'}</p>
+      : '¿Primera vez en Walvo? <button type="button" class="link-btn" data-action="registro">Crea tu cuenta</button>'}
+      ${nuevo ? '' : '<br><button type="button" class="link-btn" data-action="olvide-clave">Olvidé mi clave</button>'}</p>
+    <div class="note" style="margin-top:16px;text-align:center">¿Quieres ofrecer tus servicios?
+      <a href="#/ofrecer" data-action="ir-postular">Postula como prestador</a></div>
   </form>`;
   if (!m.open) m.showModal();
   m.querySelector(nuevo ? 'input[name="nombre"]' : correo ? 'input[name="clave"]' : 'input[name="correo"]').focus();
 }
-// Al pasar de "Entra" a "Crea tu cuenta" dentro del mismo cuadro se mantiene el perfil marcado.
-const perfilDe = el => el.dataset.perfil || ($('#modal').open && $('#modal').querySelector('input[name="perfil"]:checked')?.value) || 'cliente';
+// Ya no se elige perfil al entrar: el link principal es solo para clientes.
+const perfilDe = () => 'cliente';
 
 /* ---------- acciones ---------- */
 const NADA = Symbol('sin cambios');   // la acción no cambió datos: no hace falta recargar
@@ -907,6 +989,10 @@ function textoError(e) {
     [/JWT|token is expired/i, 'Tu sesión venció. Vuelve a entrar.'],
     [/row-level security/i, 'No tienes permiso para hacer eso. Solo un prestador aprobado publica servicios, y solo en sus categorías.'],
     [/permission denied/i, 'No tienes permiso para hacer eso.'],
+    [/SIN_ACCESO_PRESTADOR/, 'Esta cuenta no tiene acceso de prestador. Solo entran prestadores aprobados por Walvo.'],
+    [/should be different/i, 'La clave nueva debe ser distinta de la anterior.'],
+    [/Auth session missing/i, 'El enlace venció o ya se usó. Pide uno nuevo con "Olvidé mi clave".'],
+    [/Edge Function|FunctionsFetchError|FunctionsRelayError/i, 'No pudimos conectar con el servicio de aprobaciones. Revisa que las funciones estén publicadas en Supabase.'],
   ];
   return (traducciones.find(([re]) => re.test(m)) || [null, m])[1];
 }
@@ -944,15 +1030,13 @@ const ACCIONES = {
   aviso(el) { toast(el.dataset.texto); return NADA; },
   entrar(el) { abrirLogin('entrar', perfilDe(el)); return NADA; },
   registro(el) { abrirLogin('registrar', perfilDe(el)); return NADA; },
-  // Cada perfil se abre con su propio inicio de sesión: se cierra la sesión y se pide la clave de nuevo.
-  async 'cambiar-perfil'() {
-    const otro = SESION.perfil === 'prestador' ? 'cliente' : 'prestador';
-    const correo = SESION.usuario?.correo || '';
-    await Datos.salir();
-    await Datos.recargar();
-    pintarCuenta();
-    location.hash = '#/';
-    abrirLogin('entrar', otro, correo);
+  'ir-postular'() { if ($('#modal').open) $('#modal').close(); ir('#/ofrecer'); return NADA; },
+  async 'olvide-clave'() {
+    const actual = $('#modal').open ? $('#modal').querySelector('input[name="correo"]')?.value : $('#app input[name="correo"]')?.value;
+    const correo = (prompt('Escribe tu correo y te mandamos un enlace para crear una clave nueva.', actual || '') || '').trim();
+    if (!correo) return NADA;
+    await Datos.olvideClave(correo);
+    toast('Si ese correo tiene cuenta, te llegará un enlace para crear una clave nueva.');
     return NADA;
   },
   'registro-prestador'() { abrirLogin('registrar', 'prestador'); return NADA; },
@@ -1000,9 +1084,34 @@ const ACCIONES = {
       ? `Se devolvieron ${vencidas} pago${vencidas === 1 ? '' : 's'} sin aceptar y se cerraron ${cerradas} garantía${cerradas === 1 ? '' : 's'}.`
       : 'No hay plazos vencidos.');
   },
+  async 'aprobar-postulacion'(el) {
+    const p = S.postulaciones.find(x => x.id === el.dataset.postulacion);
+    if (!confirm(`¿Aprobar a ${p.nombre}? Se crea su cuenta de prestador con el correo ${p.correo} y podrá publicar servicios en las categorías que marcó.`)) return NADA;
+    const r = await Datos.aprobarPostulacion(p.id);
+    await Datos.recargar(); pintarCuenta(); render();
+    mostrarAprobacion(r, p.nombre);
+    return NADA;
+  },
+  async 'rechazar-postulacion'(el) {
+    const p = S.postulaciones.find(x => x.id === el.dataset.postulacion);
+    const motivo = prompt(`Rechazar la postulación de ${p.nombre}. Motivo (opcional, queda solo en el panel):`, '');
+    if (motivo === null) return NADA;
+    await Datos.rechazarPostulacion(p.id, motivo.trim());
+    toast(`Postulación de ${p.nombre} rechazada`);
+  },
+  async 'nuevo-enlace'(el) {
+    const p = S.postulaciones.find(x => x.id === el.dataset.postulacion);
+    mostrarAprobacion(await Datos.nuevoEnlace(p.id), p.nombre);
+    return NADA;
+  },
+  async 'copiar-enlace'() {
+    const campo = $('#modal input[readonly]');
+    try { await navigator.clipboard.writeText(campo.value); toast('Enlace copiado'); } catch (e) { campo.select(); }
+    return NADA;
+  },
   async 'ver-doc'(el) {
     const ventana = window.open('', '_blank');   // se abre antes de esperar, para que el navegador no la bloquee
-    const url = await Datos.enlaceDocumento(el.dataset.ruta);
+    const url = await Datos.enlaceDocumento(el.dataset.ruta, el.dataset.bucket || 'documentos');
     if (ventana) { ventana.opener = null; ventana.location.href = url; } else location.href = url;
     return NADA;
   },
@@ -1040,11 +1149,11 @@ const FORMULARIOS = {
   async calificar(f, d, r) { await Datos.calificar(r, Number(d.puntaje), d.comentario); toast('Reseña publicada'); },
   async reclamar(f, d, r) { await Datos.reclamar(r, d.texto); toast('Reclamo enviado. La garantía queda retenida mientras lo revisamos.'); },
   async postular(f, d) {
-    await Datos.postular(f, d);
+    vistaOfrecer.resultado = await Datos.enviarPostulacion(f, {
+      tipo: d.tipo, nombre: d.nombre.trim(), rut: d.rut.trim(), contacto: d.contacto.trim(), correo: d.correo.trim(),
+      telefono: (d.telefono || '').trim(), descripcion: d.descripcion.trim() });
     await Datos.recargar();
-    pintarCuenta();
-    if (enNube()) toast('Recibimos tu postulación. Te avisaremos cuando esté revisada.');
-    ir(enNube() ? '#/panel/postulacion' : '#/ofrecer?ok=1');
+    ir('#/ofrecer?ok=1');
     return NADA;
   },
   async 'subir-doc'(f, d) {
@@ -1079,8 +1188,14 @@ const FORMULARIOS = {
     const dentro = await Datos.registrar(d.nombre.trim(), d.correo.trim(), d.clave, d.perfil);
     $('#modal').close();
     if (!dentro) { toast('Te enviamos un correo para confirmar tu cuenta. Ábrelo y vuelve a entrar.'); return NADA; }
-    toast(SESION.perfil === 'prestador' ? 'Cuenta creada. Completa tu postulación para que te verifiquemos.' : 'Cuenta creada. Ya puedes contratar.');
+    toast('Cuenta creada. Ya puedes contratar.');
     await Datos.recargar();
+    ir(inicioRol(S.rol));
+  },
+  async 'crear-clave'(f, d) {
+    if (d.clave !== d.repetida) { toast('Las dos claves no coinciden.', true); return NADA; }
+    await Datos.crearClave(d.clave);
+    toast('Listo, guardamos tu clave.');
     ir(inicioRol(S.rol));
   },
 };
@@ -1108,7 +1223,7 @@ document.addEventListener('submit', e => {
 
 $('#rol').addEventListener('change', e => {
   S.rol = e.target.value;
-  if (enNube()) localStorage.setItem('walvo-rol', S.rol); else guardar();
+  if (enNube()) localStorage.setItem(CLAVE_ROL, S.rol); else guardar();
   ir(inicioRol(S.rol));
 });
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') e.target.close(); });

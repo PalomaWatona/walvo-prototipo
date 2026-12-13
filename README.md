@@ -17,16 +17,36 @@ En los dos casos los pagos son simulados. La pasarela de pago queda fuera de est
 
 En modo local se cambia de rol con el selector «Ver como» y «Reiniciar datos» vuelve a los datos de ejemplo. Con Supabase, cada persona entra con su cuenta y ve solo lo que le corresponde.
 
-### Entrar como cliente o como profesional
+### Dos entradas: clientes y prestadores
 
-Con Supabase, al iniciar sesión (o al crear la cuenta) cada persona elige cómo entra. Es el mismo correo y la misma clave para los dos perfiles, pero cada uno tiene sus propias pantallas. Para pasar de uno a otro, el botón de arriba («Entrar como profesional» o «Entrar como cliente») cierra la sesión y pide la clave de nuevo.
+Con Supabase el sitio tiene dos links:
 
-- **Cliente:** busca, contrata, paga y sigue sus servicios.
-- **Profesional:** la primera vez llena su postulación (datos, categorías, comunas y documentos). Mientras un administrador no la aprueba, solo ve el estado de su postulación y puede subir los documentos que le falten. Ya aprobado, ve su panel (solicitudes, cobros, equipo y servicios) y puede publicar servicios con precio fijo, solo en las categorías que declaró y se aprobaron. Desde este perfil no se contrata; para eso entra como cliente.
-- **Técnico de una empresa:** entra como profesional y solo ve los trabajos que le asignó su empresa.
-- **Administrador:** es un permiso aparte (`usuarios.es_admin`) y suma su panel al perfil con que entró.
+- **Link principal (`index.html`), solo para clientes.** Ahí se entra o se crea una cuenta de cliente para buscar, contratar, pagar y seguir servicios. No hay forma de entrar como prestador desde ahí. El administrador (`usuarios.es_admin`) también entra por este link y suma su panel.
+- **Acceso de prestadores (`prestadores.html`).** Solo entran cuentas que Walvo aprobó: un prestador aprobado (o suspendido, para que vea su estado) y los técnicos de una empresa aprobada. Cualquier otra cuenta que intente entrar ahí queda fuera y se le cierra la sesión. Esta entrada guarda su sesión aparte de la del link principal.
 
-El perfil separa las pantallas. Lo que protege la seriedad del catálogo está en la base (migración `20261213160000_publicar_solo_aprobados.sql`) y vale aunque alguien llame a la API directamente: solo un prestador aprobado por un administrador puede crear o editar servicios, y solo en sus categorías. Nadie puede contratar sus propios servicios.
+Cómo llega alguien a ser prestador:
+
+1. En el link principal, en «Para profesionales» o en el cuadro para entrar («¿Quieres ofrecer tus servicios? Postula como prestador»), llena el formulario: tipo de cuenta, nombre o razón social, RUT, nombre de contacto, correo, teléfono, categorías, comunas, experiencia y documentos. No necesita cuenta.
+2. La postulación queda **pendiente** en la tabla `postulaciones` y los documentos en el bucket privado `postulaciones`. Al administrador le llega un correo de aviso (Edge Function `avisar-postulacion`).
+3. El administrador la revisa en Verificaciones. Al aprobarla (Edge Function `aprobar-postulacion`), Walvo crea la cuenta con el correo de la postulación como usuario, crea el perfil de prestador aprobado con sus categorías y comunas, y le manda al prestador un enlace para que **él mismo cree su clave**. Si el correo al prestador no está configurado, el panel muestra el enlace para que el administrador se lo mande. Si el correo ya tenía una cuenta de cliente con clave, se usa esa misma cuenta y entra con su clave de siempre.
+4. Con su clave, el prestador entra por `prestadores.html` y ve su panel: solicitudes, cobros, equipo y servicios.
+
+Nadie elige ni envía la clave de otra persona: la cuenta se crea sin clave y el enlace (de un solo uso; vence según «Email OTP Expiration» en Authentication > Providers > Email, una hora por defecto) le permite al prestador elegirla. Si se pierde o vence, el administrador puede generar uno nuevo con «Nuevo enlace de acceso».
+
+Lo que protege esto está en la base (migración `20261213180000_postulacion_por_formulario.sql`) y vale aunque alguien llame a la API directamente: desde el navegador solo se puede enviar una postulación pendiente (máximo una pendiente por correo y por RUT, y 30 por hora en total); nadie puede leerla salvo un administrador; y aprobar solo lo puede hacer la Edge Function, que revisa que quien aprueba sea administrador. La postulación antigua desde la propia cuenta (`postular`) quedó desactivada. Igual que antes, solo un prestador aprobado puede crear o editar servicios, y solo en sus categorías (`20261213160000_publicar_solo_aprobados.sql`). Nadie puede contratar sus propios servicios.
+
+### Correos y Edge Functions
+
+Las dos Edge Functions están en `supabase/functions` y declaradas en `supabase/config.jsonc`, así que la integración de GitHub las despliega al hacer merge a `main`. Se configuran con secretos en Project Settings > Edge Functions > Secrets (nunca en este repositorio, que es público):
+
+| Secreto | Para qué |
+| --- | --- |
+| `AVISO_CORREO` | Correo del administrador que recibe el aviso de cada postulación nueva. |
+| `RESEND_API_KEY` | Clave de [Resend](https://resend.com), el servicio que manda los correos. Sin ella no sale ningún correo, pero todo lo demás funciona: las postulaciones se ven en el panel y el enlace para el prestador se muestra al aprobar. |
+| `CORREO_REMITENTE` | Opcional. Remitente, por ejemplo `Walvo <hola@tudominio.cl>`, de un dominio verificado en Resend. Sin dominio verificado, Resend solo deja mandar correos a la dirección de la propia cuenta de Resend: llega el aviso al administrador, pero no el correo al prestador. |
+| `SITIO_URL`, `PORTAL_PRESTADORES_URL` | Opcionales. Direcciones del link principal y del acceso de prestadores, por si la función no las recibe del navegador. |
+
+Además, en Authentication > URL Configuration > Redirect URLs agrega la dirección de `prestadores.html` (por ejemplo `https://TU-USUARIO.github.io/walvo-prototipo/prestadores.html`), porque ahí llega el enlace para crear la clave. Para que «Olvidé mi clave» llegue a cualquier correo, Supabase pide configurar un SMTP propio en Authentication > Emails > SMTP Settings; el correo de prueba de Supabase solo llega a los miembros del equipo del proyecto.
 
 ## Archivos
 
@@ -96,9 +116,9 @@ En la integración (Project Settings > Integrations > GitHub), el «Working dire
 | Correo | Qué ve |
 | --- | --- |
 | `cliente@walvo.test` | Camila Rojas, cliente con pedidos en distintos estados (entra como cliente) |
-| `empresa@walvo.test` | Carolina Vidal, administradora de Brillo Hogar SpA, empresa con técnicos (entra como profesional) |
-| `rocio.castillo@walvo.test` | Rocío Castillo, profesional con la postulación pendiente (entra como profesional) |
-| `jorge.munoz@walvo.test` | Jorge Muñoz, técnico de Brillo Hogar SpA (entra como profesional) |
+| `empresa@walvo.test` | Carolina Vidal, administradora de Brillo Hogar SpA, empresa con técnicos (entra por el acceso de prestadores) |
+| `rocio.castillo@walvo.test` | Rocío Castillo, con una postulación antigua pendiente: no entra al acceso de prestadores hasta que se apruebe |
+| `jorge.munoz@walvo.test` | Jorge Muñoz, técnico de Brillo Hogar SpA (entra por el acceso de prestadores) |
 | `admin@walvo.test` | Equipo de Walvo, administrador |
 
 Los técnicos y prestadores independientes también tienen cuenta. Para ver la lista: `select email from auth.users where email like '%@walvo.test';`
@@ -122,5 +142,5 @@ Abre `index.html` en el navegador, o sirve la carpeta con `npx http-server .`. S
 
 ## Pruebas y seed
 
-- `node --test` corre las pruebas de las reglas (comisión, retención, filtro de datos de contacto).
+- `node --test` corre las pruebas de las reglas (comisión, retención, filtro de datos de contacto), de las Edge Functions y de que las dos páginas carguen los mismos archivos.
 - Si cambias `js/data.js`, regenera el seed con `node scripts/generar-seed.mjs`.
