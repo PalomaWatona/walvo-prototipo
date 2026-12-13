@@ -1,0 +1,15 @@
+[
+  { "texto": "Hola, ¿a qué hora llegan?", "marcado": false, "oculto": "Hola, ¿a qué hora llegan?" },
+  { "texto": "Llego a las 10:30 con todo", "marcado": false, "oculto": "Llego a las 10:30 con todo" },
+  { "texto": "Son 3 dormitorios y 2 baños", "marcado": false, "oculto": "Son 3 dormitorios y 2 baños" },
+  { "texto": "Mi cel es +56 9 1234 5678", "marcado": true, "oculto": "Mi cel es [dato de contacto oculto]" },
+  { "texto": "llámame al 912345678", "marcado": true, "oculto": "llámame al [dato de contacto oculto]" },
+  { "texto": "escríbeme a camila.rojas@gmail.com", "marcado": true, "oculto": "escríbeme a [dato de contacto oculto]" },
+  { "texto": "búscame en instagram @camila.rojas", "marcado": true, "oculto": "búscame en instagram [dato de contacto oculto]" },
+  { "texto": "sígueme @cami_r", "marcado": true, "oculto": "sígueme [dato de contacto oculto]" },
+  { "texto": "mi insta es camila.rojas_", "marcado": true, "oculto": "mi insta es [dato de contacto oculto]" },
+  { "texto": "te dejo el link wa.me/56912345678", "marcado": true, "oculto": "te dejo el link [dato de contacto oculto]" },
+  { "texto": "mejor por whatsapp", "marcado": true, "oculto": "mejor por whatsapp" },
+  { "texto": "transfiéreme a mi cuenta rut 12345678", "marcado": true, "oculto": "transfiéreme a mi cuenta rut [dato de contacto oculto]" },
+  { "texto": "Mejor escríbeme al [dato de contacto oculto]", "marcado": false, "oculto": "Mejor escríbeme al [dato de contacto oculto]" }
+]
