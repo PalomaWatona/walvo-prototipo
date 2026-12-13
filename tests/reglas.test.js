@@ -109,3 +109,30 @@ test('cada motivo de garantía aparece en los términos y condiciones', () => {
   const doc = fs.readFileSync(path.join(__dirname, '../docs/terminos-y-condiciones.md'), 'utf8');
   for (const m of Object.values(R.MOTIVOS_GARANTIA).flat()) assert.ok(doc.includes(`\`${m.codigo}\``), m.codigo);
 });
+
+/* ---------- garantía de 7 días y saldo en Walvo ---------- */
+const MIGRACION_SALDO = path.join(__dirname, '../supabase/migrations/20261213200000_garantia_7_dias_y_saldo.sql');
+
+test('la garantía dura 7 días en el prototipo, en la base y en los términos', () => {
+  assert.equal(R.DIAS_GARANTIA, 7);
+  const sql = fs.readFileSync(MIGRACION_SALDO, 'utf8');
+  const confirmar = sql.slice(sql.indexOf('function confirmar_codigo'));
+  assert.match(confirmar.slice(0, confirmar.indexOf('$$;')), new RegExp(`interval '${R.DIAS_GARANTIA} days'`));
+  const doc = fs.readFileSync(path.join(__dirname, '../docs/terminos-y-condiciones.md'), 'utf8');
+  assert.match(doc, new RegExp(`durante \\*\\*${R.DIAS_GARANTIA} días\\*\\*`));
+});
+
+test('los límites de recarga son los mismos que en la base', () => {
+  const sql = fs.readFileSync(MIGRACION_SALDO, 'utf8');
+  assert.match(sql, new RegExp(`monto_clp between ${R.RECARGA_MIN} and ${R.RECARGA_MAX}`));
+  assert.ok(R.recargaValida(1000) && R.recargaValida(1000000));
+  assert.ok(!R.recargaValida(999) && !R.recargaValida(1000001) && !R.recargaValida(1500.5));
+});
+
+test('saldo: alcanza, mensaje cuando no alcanza y devolución al cancelar tarde', () => {
+  assert.ok(R.saldoAlcanza(15000, 15000));
+  assert.ok(!R.saldoAlcanza(6000, 15000));
+  assert.equal(R.errorSaldo(6000, 15000), 'Tu saldo en Walvo ($6.000) no alcanza para pagar $15.000. Recarga tu saldo o elige otro medio de pago.');
+  assert.equal(R.devolucionAlCancelar(15000, R.cargoCancelacion(15000, true, 3)), 7500);
+  assert.equal(R.devolucionAlCancelar(15000, R.cargoCancelacion(15000, false, 3)), 15000);
+});

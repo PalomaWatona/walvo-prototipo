@@ -7,13 +7,13 @@ Es HTML, CSS y JavaScript sin paso de compilación. Funciona de dos maneras:
 - **Con Supabase:** si existe `js/config.js` con la URL y la clave pública de un proyecto, lee y escribe en Supabase, con cuentas de Supabase Auth, seguridad por fila (RLS) y documentos en un bucket privado.
 - **Sin configuración:** igual que antes, con datos ficticios guardados solo en el navegador (localStorage).
 
-En los dos casos los pagos son simulados. La pasarela de pago queda fuera de este trabajo.
+En los dos casos los pagos con tarjeta son simulados. El saldo en Walvo es real dentro de la base: se recarga por transferencia (la confirma un administrador) o con Webpay de Transbank, que por ahora corre en su ambiente de prueba (ver «Saldo en Walvo y recargas»).
 
 ## Qué se puede probar
 
-- **Cliente:** buscar por categoría y comuna, ver la ficha del servicio y del prestador (nombre, RUT, sello), elegir día y hora en el calendario del prestador (los días y horas tomados se ven ocupados), contratar, pagar (simulado), ver el estado del dinero, el código de confirmación, chatear (se ocultan teléfonos, correos, @usuarios y enlaces a WhatsApp o Telegram), calificar y reclamar la garantía eligiendo el motivo de una lista cerrada (5 por categoría).
+- **Cliente:** buscar por categoría y comuna, ver la ficha del servicio y del prestador (nombre, RUT, sello), elegir día y hora en el calendario del prestador (los días y horas tomados se ven ocupados), contratar, pagar con su saldo en Walvo o con tarjeta (simulada), recargar el saldo por transferencia o con Webpay, ver sus movimientos, ver el estado del dinero, el código de confirmación, chatear (se ocultan teléfonos, correos, @usuarios y enlaces a WhatsApp o Telegram), calificar y reclamar la garantía eligiendo el motivo de una lista cerrada (5 por categoría).
 - **Empresa prestadora:** aceptar o rechazar solicitudes, asignar técnicos, marcar la llegada, ingresar el código del cliente, ver cobros (comisión, retención y liquidación) y marcar en un calendario los días y horarios en que atiende cada servicio.
-- **Administrador:** métricas, aprobación de postulaciones (con los documentos subidos), mediación de disputas, mensajes marcados y plazos vencidos.
+- **Administrador:** métricas, aprobación de postulaciones (con los documentos subidos), mediación de disputas (si el prestador no soluciona un reclamo, la retención se abona al saldo del cliente), confirmación de transferencias para recargar saldo, mensajes marcados y plazos vencidos.
 
 En modo local se cambia de rol con el selector «Ver como» y «Reiniciar datos» vuelve a los datos de ejemplo. Con Supabase, cada persona entra con su cuenta y ve solo lo que le corresponde.
 
@@ -37,7 +37,7 @@ Lo que protege esto está en la base (migración `20261213180000_postulacion_por
 
 ### Correos y Edge Functions
 
-Las dos Edge Functions están en `supabase/functions` y declaradas en `supabase/config.jsonc`, así que la integración de GitHub las despliega al hacer merge a `main`. Se configuran con secretos en Project Settings > Edge Functions > Secrets (nunca en este repositorio, que es público):
+Las Edge Functions están en `supabase/functions` y declaradas en `supabase/config.jsonc`, así que la integración de GitHub las despliega al hacer merge a `main`. Se configuran con secretos en Project Settings > Edge Functions > Secrets (nunca en este repositorio, que es público):
 
 | Secreto | Para qué |
 | --- | --- |
@@ -45,6 +45,8 @@ Las dos Edge Functions están en `supabase/functions` y declaradas en `supabase/
 | `RESEND_API_KEY` | Clave de [Resend](https://resend.com), el servicio que manda los correos. Sin ella no sale ningún correo, pero todo lo demás funciona: las postulaciones se ven en el panel y el enlace para el prestador se muestra al aprobar. |
 | `CORREO_REMITENTE` | Opcional. Remitente, por ejemplo `Walvo <hola@tudominio.cl>`, de un dominio verificado en Resend. Sin dominio verificado, Resend solo deja mandar correos a la dirección de la propia cuenta de Resend: llega el aviso al administrador, pero no el correo al prestador. |
 | `SITIO_URL`, `PORTAL_PRESTADORES_URL` | Opcionales. Direcciones del link principal y del acceso de prestadores, por si la función no las recibe del navegador. |
+| `TBK_AMBIENTE` | `integracion` (por defecto) o `produccion`. En integración, `recarga-webpay` usa las credenciales públicas de prueba de Transbank y no mueve dinero real. |
+| `TBK_CODIGO_COMERCIO`, `TBK_API_KEY` | Solo para `produccion`: código de comercio de Webpay Plus y llave secreta que entrega Transbank al firmar el contrato. Sin ellas, en producción la recarga con Webpay responde que no está habilitada. |
 
 Además, en Authentication > URL Configuration > Redirect URLs agrega la dirección de `prestadores.html` (por ejemplo `https://TU-USUARIO.github.io/walvo-prototipo/prestadores.html`), porque ahí llega el enlace para crear la clave. Para que «Olvidé mi clave» llegue a cualquier correo, Supabase pide configurar un SMTP propio en Authentication > Emails > SMTP Settings; el correo de prueba de Supabase solo llega a los miembros del equipo del proyecto.
 
@@ -76,6 +78,17 @@ Las migraciones:
 6. `20261213170000_disponibilidad.sql`: calendario de disponibilidad y cancelación tardía (ver abajo). Si la base tiene los datos de demostración, además les carga horarios de ejemplo y 7 reservas aceptadas para que se vean horas ocupadas.
 7. `20261213180000_postulacion_por_formulario.sql`: postulación de prestadores por formulario (ver arriba).
 8. `20261213190000_motivos_garantia.sql`: motivos del reclamo de garantía (ver abajo).
+9. `20261213200000_garantia_7_dias_y_saldo.sql`: garantía de 7 días, saldo en Walvo, pago con saldo y recargas (ver abajo).
+
+### Saldo en Walvo y recargas
+
+- **Garantía de 7 días** desde que el prestador ingresa el código (`DIAS_GARANTIA` en `js/reglas.js`, `confirmar_codigo` en la base y sección 11 de los términos; `node --test` revisa que calcen). Las garantías que ya estaban vigentes al aplicar la migración conservan su fecha de término de 14 días.
+- **Saldo:** cada cliente tiene un saldo, llevado como lista de movimientos (`movimientos_saldo`) con el saldo que dejó cada uno; nunca baja de cero. Solo se lee desde la API; todo cambio pasa por funciones de la base.
+- **Pagar con saldo:** el medio «Dinero en cuenta» descuenta el precio del saldo en `contratar`. Si el servicio se cancela, se rechaza o vence sin aceptar, vuelve al saldo (con la cancelación tardía vuelve la mitad). Los pagos «Dinero en cuenta» anteriores a la migración no descontaron saldo, así que no abonan nada si se devuelven.
+- **Reclamo sin solución:** al resolver un reclamo con «El prestador no lo solucionó», la retención se abona al saldo de quien reclamó (términos 11.5 b). «Devolver todo» devuelve al saldo si se pagó con saldo.
+- **Recarga por transferencia:** el cliente ve los datos de la cuenta de Walvo y avisa el monto y el titular (`solicitar_recarga_transferencia`). Un administrador la confirma en Recargas cuando ve el dinero (`revisar_recarga`). Los datos bancarios están en `CUENTA_WALVO` en `js/app.js`, entre corchetes hasta tener los reales.
+- **Recarga con Webpay:** la Edge Function `recarga-webpay` crea la transacción en Webpay Plus (API REST v1.2), el navegador lleva a la persona a Webpay y Transbank la devuelve a la misma función, que confirma el pago y abona el saldo solo si Transbank lo autorizó por el mismo monto. Volver a cargar la página de vuelta no abona dos veces. En el ambiente de prueba se paga con las tarjetas de prueba de Transbank.
+- **Para recibir dinero real falta:** contrato de comercio con Transbank y sus llaves (`TBK_AMBIENTE=produccion`, `TBK_CODIGO_COMERCIO`, `TBK_API_KEY`), los datos reales de la cuenta bancaria, una revisión periódica de recargas de Webpay que quedaron pendientes porque la persona no volvió del pago, y la revisión legal del saldo frente a la Ley 20.950 (Anexo B de los términos).
 
 ### Motivos del reclamo de garantía
 
@@ -94,7 +107,7 @@ Para agregar o cambiar un motivo: edita `js/reglas.js`, escribe una migración n
 
 Según la [documentación de Supabase](https://supabase.com/docs/guides/deployment/branching/github-integration):
 
-- **Al hacer merge a `main`** (la rama de producción), si tienes activado «Deploy to production», Supabase aplica a tu base de producción las migraciones nuevas de `supabase/migrations`. Aquí son las de arriba: crean todas las tablas, políticas, funciones y el bucket `documentos`. También despliega Edge Functions y buckets declarados en la configuración (este repositorio no tiene).
+- **Al hacer merge a `main`** (la rama de producción), si tienes activado «Deploy to production», Supabase aplica a tu base de producción las migraciones nuevas de `supabase/migrations`. Aquí son las de arriba: crean todas las tablas, políticas, funciones y el bucket `documentos`. También despliega las Edge Functions declaradas en `config.jsonc`.
 - **En producción no se carga `seed.sql`** y no se aplica la configuración de Auth o API de `config.jsonc`. Los datos de ejemplo los cargas tú si los quieres (paso 4).
 - **Ramas de vista previa:** si tienes Branching con «Automatic branching», cada rama de GitHub con cambios en `supabase/` crea una base aparte en Supabase que corre las migraciones y el seed. Cada rama de vista previa se cobra por uso (desde US$ 0,01344 por hora en el tamaño Micro) y no la cubre el tope de gasto, según la [página de uso de Branching](https://supabase.com/docs/guides/platform/manage-your-usage/branching). Las puedes borrar desde el panel cuando termines de revisar.
 - Si tu base de producción ya tuviera tablas con estos nombres, la primera migración falla y no se aplica nada.
@@ -151,5 +164,5 @@ Abre `index.html` en el navegador, o sirve la carpeta con `npx http-server .`. S
 
 ## Pruebas y seed
 
-- `node --test` corre las pruebas de las reglas (comisión, retención, filtro de datos de contacto), de las Edge Functions y de que las dos páginas carguen los mismos archivos.
+- `node --test` corre las pruebas de las reglas (comisión, retención, filtro de datos de contacto, días de garantía y límites de recarga), de las Edge Functions (también `recarga-webpay`, con un Transbank simulado) y de que las dos páginas carguen los mismos archivos.
 - Si cambias `js/data.js`, regenera el seed con `node scripts/generar-seed.mjs`.

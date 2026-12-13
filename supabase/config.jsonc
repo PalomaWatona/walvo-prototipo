@@ -455,7 +455,9 @@
   // administrador con auth.getUser(), porque la clave pública nueva (sb_publishable_...) no es un JWT.
   "functions": {
     "avisar-postulacion": { "verify_jwt": false },
-    "aprobar-postulacion": { "verify_jwt": false }
+    "aprobar-postulacion": { "verify_jwt": false },
+    // Transbank devuelve a la persona aquí sin sesión de Supabase; la función revisa la sesión al crear la recarga.
+    "recarga-webpay": { "verify_jwt": false }
   },
 
   "edge_runtime": {

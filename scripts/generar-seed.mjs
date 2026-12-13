@@ -8,6 +8,8 @@ import vm from 'node:vm';
 import { createRequire } from 'node:module';
 
 const raiz = new URL('..', import.meta.url);
+const REGLAS = createRequire(import.meta.url)('../js/reglas.js');
+const G = REGLAS.DIAS_GARANTIA;   // días de garantía
 let codigo = readFileSync(new URL('js/data.js', raiz), 'utf8');
 
 // Las fechas de data.js se calculan con "hoy". Aquí se reemplazan por marcas que se traducen a SQL.
@@ -100,7 +102,6 @@ const cat = id => `(select id from categorias where slug = ${q(id)})`;
 
 // Motivos del reclamo de garantía (js/reglas.js). La migración 20261213190000 ya los carga si las
 // categorías existían; aquí se cargan para las bases que reciben las categorías con este seed.
-const REGLAS = createRequire(import.meta.url)('../js/reglas.js');
 sql(`insert into motivos_garantia (codigo, categoria_id, orden, texto) values\n${Object.entries(REGLAS.MOTIVOS_GARANTIA)
   .flatMap(([c, ms]) => ms.map((m, i) => `  (${q(m.codigo)}, ${cat(c)}, ${i + 1}, ${q(m.texto)})`)).join(',\n')}\non conflict (codigo) do nothing;\n`);
 const pid = id => uuid('prestador:' + id);
@@ -140,10 +141,10 @@ for (const [i, rs] of D.RESENAS_SEED.entries()) {
     historial: [{ estado: 'Pagado', fecha: { hace: dia + 2, hora: 9 } }, { estado: 'Aceptado', fecha: { hace: dia + 2, hora: 11 } },
       { estado: 'En curso', fecha: { hace: dia, hora: 10 } }, { estado: 'Confirmado', fecha: { hace: dia, hora: 12 } },
       { estado: 'Garantía vigente', fecha: { hace: dia, hora: 12 } },
-      ...(dia > 14 ? [{ estado: 'Cerrado', fecha: { hace: dia - 14, hora: 12 }, nota: 'Sin reclamos: la garantía retenida se pagó al prestador.' }] : [])],
+      ...(dia > G ? [{ estado: 'Cerrado', fecha: { hace: dia - G, hora: 12 }, nota: 'Sin reclamos: la garantía retenida se pagó al prestador.' }] : [])],
     mensajes: [],
   });
-  if (dia <= 14) solicitudes.at(-1).estado = 'Garantía vigente';
+  if (dia <= G) solicitudes.at(-1).estado = 'Garantía vigente';
 }
 const clienteDe = r => r.clienteId === 'c1' ? cuentas.get('c1') : cuenta(r.clienteId, r.clienteNombre);
 solicitudes.forEach(clienteDe);
@@ -169,12 +170,12 @@ const conGarantia = solicitudes.filter(confirmado);
 const garEstado = r => r.estado === 'En disputa' ? 'reclamada' : r.estado === 'Cerrado' ? 'liberada' : 'vigente';
 sql(`insert into garantias (solicitud_id, vence_en, monto_retenido, estado) values\n${conGarantia.map(r => {
   const conf = r.historial.find(h => h.estado === 'Confirmado');
-  return `  (${q(r.uid)}, ${momentoDe(conf)} + interval '14 days', ${Math.round(r.monto * 0.15)}, ${q(garEstado(r))})`;
+  return `  (${q(r.uid)}, ${momentoDe(conf)} + interval '${G} days', ${Math.round(r.monto * 0.15)}, ${q(garEstado(r))})`;
 }).join(',\n')};\n`);
 sql(`insert into liquidaciones (solicitud_id, prestador_id, tipo, monto_clp, estado, programada_para) values\n${conGarantia.flatMap(r => {
   const conf = r.historial.find(h => h.estado === 'Confirmado');
   const filas = [`  (${q(r.uid)}, ${q(pid(r.prestadorId))}, 'servicio', ${r.monto - Math.round(r.monto * 0.12) - Math.round(r.monto * 0.15)}, 'pagada', (${momentoDe(conf)})::date + 1)`];
-  if (r.estado === 'Cerrado') filas.push(`  (${q(r.uid)}, ${q(pid(r.prestadorId))}, 'garantia', ${Math.round(r.monto * 0.15)}, 'pagada', (${momentoDe(conf)})::date + 15)`);
+  if (r.estado === 'Cerrado') filas.push(`  (${q(r.uid)}, ${q(pid(r.prestadorId))}, 'garantia', ${Math.round(r.monto * 0.15)}, 'pagada', (${momentoDe(conf)})::date + ${G + 1})`);
   return filas;
 }).join(',\n')};\n`);
 const mensajes = solicitudes.flatMap(r => r.mensajes.filter(m => m.autor !== 'sistema').map(m => ({ r, m })));
@@ -228,6 +229,14 @@ sql(`insert into documentos (prestador_id, tipo, archivo_path, subido_en) values
 // El bloque de auth.users se arma al final, cuando ya existen todas las cuentas.
 const iUsers = out.findIndex(t => t.includes('__CUENTAS__'));
 out[iUsers] = out[iUsers].replace('__CUENTAS__', [...cuentas.values()].map(c => `      (${q(c.id)}::uuid, ${q(c.nombre)}, ${q(c.correo)})`).join(',\n'));
+
+// Saldo de ejemplo (igual que saldoSeed() en js/datos.js): Camila recargó $30.000 por transferencia hace 3 días.
+sql(`-- Saldo en Walvo de ejemplo
+insert into recargas (id, usuario_id, medio, monto_clp, estado, referencia, creado_en, resuelta_en) values
+  (${q(uuid('recarga:RC-1'))}, ${q(cuentas.get('c1').id)}, 'transferencia', 30000, 'aprobada', ${q(cuentas.get('c1').nombre)}, ${momento({ hace: 3, hora: 10 })}, ${momento({ hace: 3, hora: 10 })});
+insert into movimientos_saldo (usuario_id, tipo, monto_clp, saldo_despues, recarga_id, nota, creado_en) values
+  (${q(cuentas.get('c1').id)}, 'recarga', 30000, 30000, ${q(uuid('recarga:RC-1'))}, 'Recarga por transferencia', ${momento({ hace: 3, hora: 10 })});
+`);
 
 sql('refresh materialized view catalogo_busqueda;');
 

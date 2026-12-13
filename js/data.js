@@ -138,15 +138,15 @@ function reservasSeed() {
   return [
     { id: 'R-1001', clienteId: 'c1', clienteNombre: 'Camila Rojas', servicioId: 's13', prestadorId: 'p3', tecnico: 'Matías Rojas',
       comuna: 'Rancagua', direccion: 'Av. Ejemplo 123', fecha: diasDesdeHoy(-20), hora: '11:00', monto: 22000, metodo: 'Tarjeta de débito',
-      estado: 'Cerrado', codigo: '4821', calificado: true, garantiaVence: diasDesdeHoy(-6),
+      estado: 'Cerrado', codigo: '4821', calificado: true, garantiaVence: diasDesdeHoy(-13),
       historial: [
         { estado: 'Pagado', fecha: momentoHace(22) }, { estado: 'Aceptado', fecha: momentoHace(22, 12) },
         { estado: 'En curso', fecha: momentoHace(20, 11) }, { estado: 'Confirmado', fecha: momentoHace(20, 13) },
-        { estado: 'Garantía vigente', fecha: momentoHace(20, 13) }, { estado: 'Cerrado', fecha: momentoHace(6), nota: 'Retención liberada al prestador.' }],
+        { estado: 'Garantía vigente', fecha: momentoHace(20, 13) }, { estado: 'Cerrado', fecha: momentoHace(13), nota: 'Retención liberada al prestador.' }],
       mensajes: [{ autor: 'prestador', texto: '¡Hola Camila! Llegamos a las 11:00 en punto.', fecha: momentoHace(21) }] },
     { id: 'R-1002', clienteId: 'c1', clienteNombre: 'Camila Rojas', servicioId: 's1', prestadorId: 'p1', tecnico: 'Daniela Soto',
       comuna: 'Machalí', direccion: 'Pasaje Los Aromos 45', fecha: diasDesdeHoy(-3), hora: '09:00', monto: 32000, metodo: 'Tarjeta de crédito',
-      estado: 'Garantía vigente', codigo: '7390', calificado: false, garantiaVence: diasDesdeHoy(11),
+      estado: 'Garantía vigente', codigo: '7390', calificado: false, garantiaVence: diasDesdeHoy(4),
       historial: [
         { estado: 'Pagado', fecha: momentoHace(5) }, { estado: 'Aceptado', fecha: momentoHace(5, 15) },
         { estado: 'En curso', fecha: momentoHace(3, 9) }, { estado: 'Confirmado', fecha: momentoHace(3, 13) },
@@ -168,7 +168,7 @@ function reservasSeed() {
         { autor: 'sistema', texto: 'Por tu seguridad, no se comparten datos de contacto antes del primer servicio. Los pagos fuera de Walvo no tienen garantía.', fecha: momentoHace(1, 12) }] },
     { id: 'R-1005', clienteId: 'c4', clienteNombre: 'Marcela Pinto', servicioId: 's11', prestadorId: 'p6', tecnico: 'Francisca Leiva',
       comuna: 'Ñuñoa', direccion: 'Av. Demo 1500', fecha: diasDesdeHoy(-4), hora: '18:00', monto: 30000, metodo: 'Tarjeta de crédito',
-      estado: 'En disputa', codigo: '5530', calificado: false, garantiaVence: diasDesdeHoy(10),
+      estado: 'En disputa', codigo: '5530', calificado: false, garantiaVence: diasDesdeHoy(3),
       reclamo: { motivo: 'belleza_incompleto', texto: 'El masaje duró 35 minutos en vez de 60.', fecha: momentoHace(3) },
       historial: [
         { estado: 'Pagado', fecha: momentoHace(6) }, { estado: 'Aceptado', fecha: momentoHace(6, 12) },
