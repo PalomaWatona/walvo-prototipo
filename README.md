@@ -67,7 +67,7 @@ En la integración (Project Settings > Integrations > GitHub), el «Working dire
    ```
 
    Bórralas antes de cargar datos reales: `delete from auth.users where email like '%@walvo.test';`
-5. **Claves en el navegador:** copia `js/config.example.js` como `js/config.js` y pon la Project URL y la clave pública (anon o publishable) de Project Settings > API. `js/config.js` está en `.gitignore`. La clave pública está hecha para ir en el navegador y la protege RLS, así que si publicas el prototipo con GitHub Pages puedes subir ese archivo. Nunca uses la clave `service_role` o la secret key.
+5. **Claves en el navegador:** `js/config.js` tiene la Project URL y la clave pública (publishable) del proyecto de Supabase, y se sube al repositorio para que GitHub Pages use la base. La clave pública está hecha para ir en el navegador y la protege RLS. Si cambias de proyecto, edítalo con los datos de Project Settings > API (la plantilla es `js/config.example.js`). Nunca pongas ahí la clave `service_role` o la secret key.
 6. **Abrir:** sirve la carpeta con un servidor estático, por ejemplo `npx http-server . -p 8080`, y entra a `http://localhost:8080`.
 
 ### Cuentas de demostración
