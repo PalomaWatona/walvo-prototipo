@@ -7,9 +7,10 @@ const STORE = 'walvo-prototipo-v1';
 const AVISO_CONTACTO = 'Por tu seguridad, no se comparten datos de contacto antes del primer servicio. Los pagos fuera de Walvo no tienen garantía.';
 
 // Quién está usando el prototipo y qué vistas puede abrir.
-// cuenta: 'cliente' o 'prestador' con Supabase (se elige al crear la cuenta y no cambia); null en modo local.
+// perfil: con Supabase, cómo entró la persona: 'cliente' (contratar) o 'prestador' (ofrecer).
+// Es el mismo correo para los dos; se elige al iniciar sesión. null en modo local.
 // prestadorId: el prestador que administra (independiente o empresa). tecnicoDe: la empresa donde trabaja como técnico.
-const SESION = { modo: 'local', usuario: null, cuenta: null, esAdmin: false, prestadorId: null, tecnicoDe: null, documentos: [], roles: ['cliente'] };
+const SESION = { modo: 'local', usuario: null, perfil: null, esAdmin: false, prestadorId: null, tecnicoDe: null, documentos: [], roles: ['cliente'] };
 let S = { rol: 'cliente', reservas: [], postulaciones: [], resenas: [], seq: 1006, serviciosNuevos: [], pausados: [] };
 
 const COMUNA_ID = {};       // nombre → código CUT (solo con Supabase)
@@ -197,7 +198,7 @@ const Nube = {
     const { supabaseUrl, supabaseAnonKey } = window.WALVO_CONFIG;
     this.sb = window.supabase.createClient(supabaseUrl, supabaseAnonKey);
     SESION.modo = 'supabase';
-    S.rol = localStorage.getItem('walvo-rol');   // sin rol guardado, la vista principal de su cuenta
+    S.rol = localStorage.getItem('walvo-rol');   // sin rol guardado, la vista del perfil con que entró
     const { data, error } = await this.sb.auth.getSession();
     if (error) throw error;
     await this.cargarSesion(data.session);
@@ -215,24 +216,23 @@ const Nube = {
   },
   rpc(nombre, args) { return this.q(this.sb.rpc(nombre, args)); },
 
-  // Cada cuenta ve solo las pantallas de su tipo: cliente o prestador. El administrador suma su panel.
+  // Cada persona ve solo las pantallas del perfil con que entró: cliente o profesional. El administrador suma su panel.
   async cargarSesion(session) {
-    Object.assign(SESION, { usuario: null, cuenta: null, esAdmin: false, prestadorId: null, tecnicoDe: null, documentos: [], roles: ['cliente'] });
+    Object.assign(SESION, { usuario: null, perfil: null, esAdmin: false, prestadorId: null, tecnicoDe: null, documentos: [], roles: ['cliente'] });
     if (session) {
-      const yo = await this.q(this.sb.from('usuarios').select('id, nombre, correo, es_admin, tipo_cuenta').eq('id', session.user.id).maybeSingle());
+      const yo = await this.q(this.sb.from('usuarios').select('id, nombre, correo, es_admin').eq('id', session.user.id).maybeSingle());
       SESION.usuario = yo ? { id: yo.id, nombre: yo.nombre, correo: yo.correo } : { id: session.user.id, nombre: session.user.email };
-      SESION.cuenta = yo?.tipo_cuenta || 'cliente';
+      SESION.perfil = localStorage.getItem('walvo-perfil') === 'prestador' ? 'prestador' : 'cliente';
       SESION.esAdmin = !!yo?.es_admin;
-      if (SESION.cuenta === 'prestador') {
-        const mios = await this.rpc('mis_prestadores');
-        SESION.prestadorId = (mios || [])[0] ?? null;
-        if (!SESION.prestadorId) {
-          const trabajo = await this.q(this.sb.from('empresa_miembros').select('empresa_id')
-            .eq('usuario_id', SESION.usuario.id).eq('rol', 'tecnico').eq('activo', true).limit(1));
-          SESION.tecnicoDe = trabajo[0]?.empresa_id ?? null;
-        }
+      // Se lee siempre: con el perfil de cliente sirve para no ofrecerle contratar sus propios servicios.
+      const mios = await this.rpc('mis_prestadores');
+      SESION.prestadorId = (mios || [])[0] ?? null;
+      if (!SESION.prestadorId && SESION.perfil === 'prestador') {
+        const trabajo = await this.q(this.sb.from('empresa_miembros').select('empresa_id')
+          .eq('usuario_id', SESION.usuario.id).eq('rol', 'tecnico').eq('activo', true).limit(1));
+        SESION.tecnicoDe = trabajo[0]?.empresa_id ?? null;
       }
-      SESION.roles = SESION.esAdmin ? ['admin', SESION.cuenta] : [SESION.cuenta];
+      SESION.roles = SESION.esAdmin ? ['admin', SESION.perfil] : [SESION.perfil];
     }
     if (!SESION.roles.includes(S.rol)) S.rol = SESION.roles[0];
   },
@@ -377,22 +377,29 @@ const Nube = {
     return data.signedUrl;
   },
 
-  async entrar(correo, clave) {
+  // perfil: 'cliente' o 'prestador', lo que la persona eligió en la pantalla de inicio de sesión.
+  guardarPerfil(perfil) {
+    const valor = perfil === 'prestador' ? 'prestador' : 'cliente';
+    localStorage.setItem('walvo-perfil', valor);
+    S.rol = valor;   // al entrar se abre la vista del perfil elegido
+  },
+  async entrar(correo, clave, perfil) {
     const data = await this.q(this.sb.auth.signInWithPassword({ email: correo, password: clave }));
-    S.rol = null;   // al entrar se abre la vista de su tipo de cuenta
+    this.guardarPerfil(perfil);
     await this.cargarSesion(data.session);
     localStorage.setItem('walvo-rol', S.rol);
   },
-  // tipo: 'cliente' o 'prestador'. La base lo lee de los metadatos al crear la fila en usuarios.
-  async registrar(nombre, correo, clave, tipo) {
+  async registrar(nombre, correo, clave, perfil) {
     const data = await this.q(this.sb.auth.signUp({ email: correo, password: clave,
-      options: { data: { nombre, tipo_cuenta: tipo === 'prestador' ? 'prestador' : 'cliente' }, emailRedirectTo: location.origin + location.pathname } }));
-    S.rol = null;
+      options: { data: { nombre }, emailRedirectTo: location.origin + location.pathname } }));
+    this.guardarPerfil(perfil);
     if (data.session) { await this.cargarSesion(data.session); localStorage.setItem('walvo-rol', S.rol); }
     return !!data.session;   // false: Supabase pide confirmar el correo antes de entrar
   },
   async salir() {
     await this.q(this.sb.auth.signOut());
+    localStorage.removeItem('walvo-perfil');
+    localStorage.removeItem('walvo-rol');
     await this.cargarSesion(null);
   },
 };

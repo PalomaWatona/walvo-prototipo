@@ -17,20 +17,16 @@ En los dos casos los pagos son simulados. La pasarela de pago queda fuera de est
 
 En modo local se cambia de rol con el selector «Ver como» y «Reiniciar datos» vuelve a los datos de ejemplo. Con Supabase, cada persona entra con su cuenta y ve solo lo que le corresponde.
 
-### Cuentas de cliente y cuentas profesionales
+### Entrar como cliente o como profesional
 
-Con Supabase, cada cuenta elige al registrarse para qué va a usar Walvo, y no lo puede cambiar después:
+Con Supabase, al iniciar sesión (o al crear la cuenta) cada persona elige cómo entra. Es el mismo correo y la misma clave para los dos perfiles, pero cada uno tiene sus propias pantallas. Para pasar de uno a otro, el botón de arriba («Entrar como profesional» o «Entrar como cliente») cierra la sesión y pide la clave de nuevo.
 
-- **Cliente:** busca, contrata, paga y sigue sus servicios. No puede postular ni publicar servicios.
-- **Profesional:** después de crear la cuenta llena su postulación (datos, categorías, comunas y documentos). Mientras un administrador no la aprueba, solo ve el estado de su postulación y puede subir los documentos que le falten. Ya aprobado, ve su panel (solicitudes, cobros, equipo y servicios) y puede publicar servicios con precio fijo, solo en las categorías que declaró y se aprobaron. No puede contratar servicios.
-- **Técnico de una empresa:** cuenta profesional que solo ve los trabajos que le asignó su empresa.
-- **Administrador:** es un permiso aparte (`usuarios.es_admin`) y puede ver también como cliente o profesional, según su cuenta.
+- **Cliente:** busca, contrata, paga y sigue sus servicios.
+- **Profesional:** la primera vez llena su postulación (datos, categorías, comunas y documentos). Mientras un administrador no la aprueba, solo ve el estado de su postulación y puede subir los documentos que le falten. Ya aprobado, ve su panel (solicitudes, cobros, equipo y servicios) y puede publicar servicios con precio fijo, solo en las categorías que declaró y se aprobaron. Desde este perfil no se contrata; para eso entra como cliente.
+- **Técnico de una empresa:** entra como profesional y solo ve los trabajos que le asignó su empresa.
+- **Administrador:** es un permiso aparte (`usuarios.es_admin`) y suma su panel al perfil con que entró.
 
-Estas reglas están en la base (migración `20261213160000_cuentas_cliente_prestador.sql`), no solo en la interfaz. Si alguna vez hay que cambiar el tipo de una cuenta, se hace en el SQL Editor:
-
-```sql
-update usuarios set tipo_cuenta = 'prestador' where correo = 'persona@ejemplo.cl';
-```
+El perfil separa las pantallas. Lo que protege la seriedad del catálogo está en la base (migración `20261213160000_publicar_solo_aprobados.sql`) y vale aunque alguien llame a la API directamente: solo un prestador aprobado por un administrador puede crear o editar servicios, y solo en sus categorías. Nadie puede contratar sus propios servicios.
 
 ## Archivos
 
@@ -55,7 +51,7 @@ Las migraciones:
 2. `20261213120100_seguridad.sql`: RLS para cliente, prestador (independiente o empresa con técnicos) y administrador; vistas públicas que no exponen datos personales; bucket privado `documentos`.
 3. `20261213120200_procesos.sql`: funciones que mueven cada solicitud de estado (contratar, aceptar, marcar llegada, confirmar con código, reclamar, resolver, procesar vencimientos, enviar mensaje, postular, verificar). Desde el navegador no se puede cambiar un estado directamente: solo a través de estas funciones.
 4. `20261213150000_ajustes_seguridad.sql`: ajustes que pidió el revisor de seguridad de Supabase.
-5. `20261213160000_cuentas_cliente_prestador.sql`: separa cuentas de cliente y profesionales (ver arriba) y deja crear o editar servicios solo a prestadores aprobados, en sus categorías.
+5. `20261213160000_publicar_solo_aprobados.sql`: deja crear o editar servicios solo a prestadores aprobados, en sus categorías (ver arriba).
 
 ## Qué hace la integración de GitHub de Supabase con este repositorio
 
@@ -91,10 +87,10 @@ En la integración (Project Settings > Integrations > GitHub), el «Working dire
 
 | Correo | Qué ve |
 | --- | --- |
-| `cliente@walvo.test` | Camila Rojas, cuenta de cliente con pedidos en distintos estados |
-| `empresa@walvo.test` | Carolina Vidal, cuenta profesional, administradora de Brillo Hogar SpA (empresa con técnicos) |
-| `rocio.castillo@walvo.test` | Rocío Castillo, cuenta profesional con la postulación pendiente |
-| `jorge.munoz@walvo.test` | Jorge Muñoz, técnico de Brillo Hogar SpA |
+| `cliente@walvo.test` | Camila Rojas, cliente con pedidos en distintos estados (entra como cliente) |
+| `empresa@walvo.test` | Carolina Vidal, administradora de Brillo Hogar SpA, empresa con técnicos (entra como profesional) |
+| `rocio.castillo@walvo.test` | Rocío Castillo, profesional con la postulación pendiente (entra como profesional) |
+| `jorge.munoz@walvo.test` | Jorge Muñoz, técnico de Brillo Hogar SpA (entra como profesional) |
 | `admin@walvo.test` | Equipo de Walvo, administrador |
 
 Los técnicos y prestadores independientes también tienen cuenta. Para ver la lista: `select email from auth.users where email like '%@walvo.test';`

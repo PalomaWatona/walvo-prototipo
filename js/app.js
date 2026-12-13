@@ -99,8 +99,8 @@ function tarjetaServicio(s) {
 }
 const vacio = (icono, texto, extra = '') => `<div class="card empty">${ico(icono)}<p>${texto}</p>${extra}</div>`;
 
-// Cuentas de cliente y cuentas profesionales ven pantallas distintas.
-// Una cuenta profesional pasa por la postulación y solo ve su panel completo cuando Walvo la aprueba.
+// Quien entra como cliente y quien entra como profesional ven pantallas distintas.
+// Un profesional pasa por la postulación y solo ve su panel completo cuando Walvo lo aprueba.
 const miPrestadorId = () => SESION.prestadorId || SESION.tecnicoDe;
 function etapaPrestador() {
   if (SESION.prestadorId) return buscarPrestador(SESION.prestadorId)?.estado || 'pendiente';   // pendiente, aprobado, rechazado, suspendido
@@ -142,7 +142,9 @@ function pintarCuenta() {
   $('[data-action="reiniciar"]').hidden = nube;
   $('#cuenta').innerHTML = !nube ? ''
     : SESION.usuario
-      ? `<span class="cuenta-nombre" title="${esc(SESION.usuario.correo || '')}">${ico('user')} ${esc(SESION.usuario.nombre.split(' ')[0])}${SESION.cuenta === 'prestador' ? ' <span class="badge">Profesional</span>' : ''}</span><button class="btn sm" data-action="salir">Salir</button>`
+      ? `<span class="cuenta-nombre" title="${esc(SESION.usuario.correo || '')}">${ico('user')} ${esc(SESION.usuario.nombre.split(' ')[0])} <span class="badge">${SESION.perfil === 'prestador' ? 'Profesional' : 'Cliente'}</span></span>
+        <button class="btn sm" data-action="cambiar-perfil" title="Cierra la sesión y te deja entrar con el otro perfil">${SESION.perfil === 'prestador' ? 'Entrar como cliente' : 'Entrar como profesional'}</button>
+        <button class="btn sm" data-action="salir">Salir</button>`
       : '<button class="btn sm primary" data-action="entrar">Entrar</button>';
 }
 const pedirSesion = texto => `<div class="card empty">${ico('lock')}<p>${texto}</p><button class="btn primary" data-action="entrar">Entrar o crear cuenta</button></div>`;
@@ -275,8 +277,11 @@ function vistaServicio(id) {
   if (!s) return vacio('search', 'Este servicio ya no está disponible.', '<a class="btn" href="#/servicios">Ver servicios</a>');
   const p = prestador(s.prestadorId), c = categoria(s.cat);
   const otros = catalogo().filter(x => x.prestadorId === p.id && x.id !== s.id);
-  const formulario = SESION.cuenta === 'prestador'
-    ? `<div class="note warn">Tu cuenta es profesional, así que desde ella no se contratan servicios. Para contratar, entra con una cuenta de cliente.</div>`
+  const formulario = SESION.perfil === 'prestador'
+    ? `<div class="note warn">Entraste como profesional, y desde ese perfil no se contratan servicios.</div>
+      <button class="btn primary block" data-action="cambiar-perfil">Entrar como cliente para contratar</button>`
+    : enNube() && SESION.prestadorId && p.id === SESION.prestadorId
+    ? `<div class="note">Este servicio es tuyo, así que no lo puedes contratar.</div>`
     : S.rol !== 'cliente'
     ? `<div class="note warn">Para contratar, cambia arriba a la vista <strong>Cliente</strong>.</div>`
     : enNube() && !SESION.usuario
@@ -580,9 +585,10 @@ function vistaOfrecer(q) {
     </div>`;
   if (!enNube()) return `<div style="max-width:780px;margin:0 auto">${intro}${formularioPostulacion()}</div>`;
   const accion = !SESION.usuario
-    ? `<div class="btn-row"><button class="btn primary" data-action="registro-prestador">Crear cuenta profesional</button>
-        <button class="btn" data-action="entrar">Ya tengo cuenta profesional</button></div>`
-    : `<div class="note warn">Entraste con una cuenta de cliente, que sirve para contratar. Para ofrecer servicios necesitas una cuenta profesional aparte, con otro correo.</div>`;
+    ? `<div class="btn-row"><button class="btn primary" data-action="registro-prestador">Crear mi cuenta</button>
+        <button class="btn" data-action="entrar" data-perfil="prestador">Entrar como profesional</button></div>`
+    : `<p class="muted small">Entraste como cliente. Para ofrecer servicios entra como profesional; puedes usar el mismo correo.</p>
+      <button class="btn primary" data-action="cambiar-perfil">Entrar como profesional</button>`;
   return `<div style="max-width:780px;margin:0 auto">${intro}
     <div class="card"><h2>Qué te vamos a pedir</h2>${REQUISITOS}${accion}</div></div>`;
 }
@@ -622,7 +628,7 @@ function vistaPostulacion() {
   const etapa = etapaPrestador();
   if (etapa === 'sin-perfil') {
     return `<div style="max-width:780px;margin:0 auto"><div class="page-head"><h1>Completa tu postulación</h1>
-      <p class="muted">Tu cuenta profesional está creada. Para publicar servicios, Walvo necesita verificar tu identidad y tus documentos.</p></div>
+      <p class="muted">Entraste como profesional. Para publicar servicios, Walvo necesita verificar tu identidad y tus documentos.</p></div>
       ${formularioPostulacion()}</div>`;
   }
   const p = prestador(SESION.prestadorId);
@@ -798,7 +804,7 @@ function render() {
   if (!SESION.roles.includes(S.rol)) S.rol = SESION.roles[0];
 
   // Cada rol ve sus pantallas; las fichas públicas y el detalle de un pedido son compartidos (el detalle revisa quién lo pide).
-  // Una cuenta profesional sin aprobar solo ve su postulación.
+  // Un profesional sin aprobar solo ve su postulación.
   const deCliente = [undefined, 'servicios', 'mis-servicios', 'ofrecer'];
   const permitida = zona === 'panel' ? S.rol === 'prestador' && tabsPrestador().some(([t]) => t === partes[1])
     : zona === 'admin' ? S.rol === 'admin' && SESION.esAdmin
@@ -848,17 +854,18 @@ function abrirPago(datos) {
 }
 
 /* ---------- entrar o crear cuenta (solo con Supabase) ---------- */
-function abrirLogin(modo = 'entrar', tipo = 'cliente') {
+// perfil: con qué entra la persona. Es el mismo correo para los dos; cada perfil tiene sus propias pantallas.
+function abrirLogin(modo = 'entrar', perfil = 'cliente', correo = '') {
   const nuevo = modo === 'registrar';
   const m = $('#modal');
   m.innerHTML = `<form class="modal-body" data-form="${modo}" method="dialog">
     <div class="modal-head"><h2 style="margin:0">${nuevo ? 'Crea tu cuenta' : 'Entra a Walvo'}</h2><button type="button" class="icon-btn" data-action="cerrar-modal" aria-label="Cerrar">${ico('x')}</button></div>
-    ${nuevo ? `<fieldset style="border:0;padding:0;margin:0 0 14px"><legend class="field-label">¿Para qué vas a usar Walvo?</legend>
-      <label class="pay-opt"><input type="radio" name="tipo" value="cliente"${tipo !== 'prestador' ? ' checked' : ''}> <span><strong>Quiero contratar servicios</strong><br><span class="muted small">Cuenta de cliente</span></span></label>
-      <label class="pay-opt"><input type="radio" name="tipo" value="prestador"${tipo === 'prestador' ? ' checked' : ''}> <span><strong>Quiero ofrecer servicios profesionales</strong><br><span class="muted small">Cuenta profesional: Walvo verifica tu identidad y documentos antes de que publiques</span></span></label>
-      <p class="muted small" style="margin:6px 0 0">El tipo de cuenta no se puede cambiar después. Si quieres contratar y también ofrecer, usa dos correos.</p></fieldset>
-      <label class="field"><span>Nombre y apellido</span><input name="nombre" required autocomplete="name"></label>` : ''}
-    <label class="field"><span>Correo</span><input name="correo" type="email" required autocomplete="email"></label>
+    <fieldset style="border:0;padding:0;margin:0 0 14px"><legend class="field-label">${nuevo ? '¿Para qué vas a usar Walvo?' : '¿Cómo quieres entrar?'}</legend>
+      <label class="pay-opt"><input type="radio" name="perfil" value="cliente"${perfil !== 'prestador' ? ' checked' : ''}> <span><strong>Como cliente</strong><br><span class="muted small">Para contratar servicios</span></span></label>
+      <label class="pay-opt"><input type="radio" name="perfil" value="prestador"${perfil === 'prestador' ? ' checked' : ''}> <span><strong>Como profesional</strong><br><span class="muted small">Para ofrecer servicios. Walvo verifica tu identidad y documentos antes de que publiques</span></span></label>
+      <p class="muted small" style="margin:6px 0 0">Puedes usar el mismo correo y la misma clave para los dos.</p></fieldset>
+    ${nuevo ? `<label class="field"><span>Nombre y apellido</span><input name="nombre" required autocomplete="name"></label>` : ''}
+    <label class="field"><span>Correo</span><input name="correo" type="email" required autocomplete="email" value="${esc(correo)}"></label>
     <label class="field"><span>Clave</span><input name="clave" type="password" required minlength="8" autocomplete="${nuevo ? 'new-password' : 'current-password'}"></label>
     <button class="btn primary block">${nuevo ? 'Crear cuenta' : 'Entrar'}</button>
     <p class="muted small" style="margin:14px 0 0;text-align:center">${nuevo
@@ -866,8 +873,10 @@ function abrirLogin(modo = 'entrar', tipo = 'cliente') {
       : '¿Primera vez en Walvo? <button type="button" class="link-btn" data-action="registro">Crea tu cuenta</button>'}</p>
   </form>`;
   if (!m.open) m.showModal();
-  m.querySelector(nuevo ? 'input[name="nombre"]' : 'input').focus();
+  m.querySelector(nuevo ? 'input[name="nombre"]' : correo ? 'input[name="clave"]' : 'input[name="correo"]').focus();
 }
+// Al pasar de "Entra" a "Crea tu cuenta" dentro del mismo cuadro se mantiene el perfil marcado.
+const perfilDe = el => el.dataset.perfil || ($('#modal').open && $('#modal').querySelector('input[name="perfil"]:checked')?.value) || 'cliente';
 
 /* ---------- acciones ---------- */
 const NADA = Symbol('sin cambios');   // la acción no cambió datos: no hace falta recargar
@@ -920,8 +929,19 @@ const ACCIONES = {
   },
   'cerrar-modal'() { $('#modal').close(); return NADA; },
   aviso(el) { toast(el.dataset.texto); return NADA; },
-  entrar() { abrirLogin('entrar'); return NADA; },
-  registro() { abrirLogin('registrar'); return NADA; },
+  entrar(el) { abrirLogin('entrar', perfilDe(el)); return NADA; },
+  registro(el) { abrirLogin('registrar', perfilDe(el)); return NADA; },
+  // Cada perfil se abre con su propio inicio de sesión: se cierra la sesión y se pide la clave de nuevo.
+  async 'cambiar-perfil'() {
+    const otro = SESION.perfil === 'prestador' ? 'cliente' : 'prestador';
+    const correo = SESION.usuario?.correo || '';
+    await Datos.salir();
+    await Datos.recargar();
+    pintarCuenta();
+    location.hash = '#/';
+    abrirLogin('entrar', otro, correo);
+    return NADA;
+  },
   'registro-prestador'() { abrirLogin('registrar', 'prestador'); return NADA; },
   async 'servicio-activo'(el) {
     const activo = el.dataset.activo === '1';
@@ -1006,17 +1026,17 @@ const FORMULARIOS = {
     toast('Servicio publicado');
   },
   async entrar(f, d) {
-    await Datos.entrar(d.correo.trim(), d.clave);
+    await Datos.entrar(d.correo.trim(), d.clave, d.perfil);
     $('#modal').close();
     toast(`Hola, ${SESION.usuario.nombre.split(' ')[0]}`);
     await Datos.recargar();
     ir(inicioRol(S.rol));
   },
   async registrar(f, d) {
-    const dentro = await Datos.registrar(d.nombre.trim(), d.correo.trim(), d.clave, d.tipo);
+    const dentro = await Datos.registrar(d.nombre.trim(), d.correo.trim(), d.clave, d.perfil);
     $('#modal').close();
     if (!dentro) { toast('Te enviamos un correo para confirmar tu cuenta. Ábrelo y vuelve a entrar.'); return NADA; }
-    toast(SESION.cuenta === 'prestador' ? 'Cuenta profesional creada. Completa tu postulación para que te verifiquemos.' : 'Cuenta creada. Ya puedes contratar.');
+    toast(SESION.perfil === 'prestador' ? 'Cuenta creada. Completa tu postulación para que te verifiquemos.' : 'Cuenta creada. Ya puedes contratar.');
     await Datos.recargar();
     ir(inicioRol(S.rol));
   },

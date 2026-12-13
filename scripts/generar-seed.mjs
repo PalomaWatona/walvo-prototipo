@@ -40,11 +40,9 @@ const CUT = { 'Rancagua': [6101, "Libertador General Bernardo O'Higgins"], 'Gran
 
 // Cuentas de demostración. Los administradores de empresa no aparecen en data.js; se inventan aquí.
 const ADMIN_EMPRESA = { p1: 'Carolina Vidal', p3: 'Ignacio Torres', p5: 'Patricia Reyes', p7: 'Andrés Bravo', p8: 'Rosa Medina' };
-// Las cuentas de prestadores, sus técnicos y los postulantes son profesionales; el resto, clientes.
-const cuentas = new Map();   // clave → { id, nombre, correo, tipo }
-const tipoCuenta = clave => /^(p\d+|postulante:)/.test(clave) ? 'prestador' : 'cliente';
+const cuentas = new Map();   // clave → { id, nombre, correo }
 const cuenta = (clave, nombre, correo) => {
-  if (!cuentas.has(clave)) cuentas.set(clave, { id: uuid('usuario:' + clave), nombre, correo: correo || slug(nombre) + '@walvo.test', tipo: tipoCuenta(clave) });
+  if (!cuentas.has(clave)) cuentas.set(clave, { id: uuid('usuario:' + clave), nombre, correo: correo || slug(nombre) + '@walvo.test' });
   return cuentas.get(clave);
 };
 cuenta('admin', 'Equipo Walvo', 'admin@walvo.test');
@@ -79,10 +77,10 @@ begin
                           confirmation_token, email_change, email_change_token_new, recovery_token)
   select '00000000-0000-0000-0000-000000000000', u.id, 'authenticated', 'authenticated', u.correo,
          extensions.crypt(encode(extensions.gen_random_bytes(24), 'base64'), extensions.gen_salt('bf')), now(),
-         '{"provider":"email","providers":["email"]}', jsonb_build_object('nombre', u.nombre, 'tipo_cuenta', u.tipo), now(), now(), '', '', '', ''
+         '{"provider":"email","providers":["email"]}', jsonb_build_object('nombre', u.nombre), now(), now(), '', '', '', ''
     from (values
 __CUENTAS__
-    ) as u (id, nombre, correo, tipo);
+    ) as u (id, nombre, correo);
 
   insert into auth.identities (id, user_id, provider_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
   select gen_random_uuid(), u.id, u.id::text,
@@ -205,7 +203,7 @@ sql(`insert into documentos (prestador_id, tipo, archivo_path, subido_en) values
 
 // El bloque de auth.users se arma al final, cuando ya existen todas las cuentas.
 const iUsers = out.findIndex(t => t.includes('__CUENTAS__'));
-out[iUsers] = out[iUsers].replace('__CUENTAS__', [...cuentas.values()].map(c => `      (${q(c.id)}::uuid, ${q(c.nombre)}, ${q(c.correo)}, ${q(c.tipo)})`).join(',\n'));
+out[iUsers] = out[iUsers].replace('__CUENTAS__', [...cuentas.values()].map(c => `      (${q(c.id)}::uuid, ${q(c.nombre)}, ${q(c.correo)})`).join(',\n'));
 
 sql('refresh materialized view catalogo_busqueda;');
 
