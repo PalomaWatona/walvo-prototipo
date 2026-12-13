@@ -78,6 +78,34 @@ insert into categorias (nombre, slug, descripcion) values
   ('Automotriz', 'auto', 'Lavado móvil, aceite, batería'),
   ('Eventos y clases', 'eventos', 'Coffee break, clases particulares');
 
+insert into motivos_garantia (codigo, categoria_id, orden, texto) values
+  ('aseo_incompleto', (select id from categorias where slug = 'aseo'), 1, 'No se hizo todo lo que incluía el servicio'),
+  ('aseo_calidad', (select id from categorias where slug = 'aseo'), 2, 'Quedó sucio o mal terminado'),
+  ('aseo_danos', (select id from categorias where slug = 'aseo'), 3, 'Se dañó, manchó o perdió algo de mi casa'),
+  ('aseo_productos', (select id from categorias where slug = 'aseo'), 4, 'Usaron productos o equipos inadecuados'),
+  ('aseo_tiempo', (select id from categorias where slug = 'aseo'), 5, 'Trabajaron menos tiempo del contratado'),
+  ('mascotas_incompleto', (select id from categorias where slug = 'mascotas'), 1, 'No se hizo todo lo que incluía el servicio'),
+  ('mascotas_resultado', (select id from categorias where slug = 'mascotas'), 2, 'El baño, corte o arreglo quedó mal'),
+  ('mascotas_salud', (select id from categorias where slug = 'mascotas'), 3, 'Mi mascota quedó con una herida, irritación o malestar'),
+  ('mascotas_procedimiento', (select id from categorias where slug = 'mascotas'), 4, 'Hubo un error en la vacuna, el microchip u otro procedimiento'),
+  ('mascotas_trato', (select id from categorias where slug = 'mascotas'), 5, 'Trataron mal a mi mascota o dañaron algo'),
+  ('belleza_incompleto', (select id from categorias where slug = 'belleza'), 1, 'No se hizo todo lo que incluía el servicio o duró menos'),
+  ('belleza_resultado', (select id from categorias where slug = 'belleza'), 2, 'El resultado no es el que acordamos o duró muy poco'),
+  ('belleza_salud', (select id from categorias where slug = 'belleza'), 3, 'Tuve una herida, quemadura, alergia u otra reacción'),
+  ('belleza_higiene', (select id from categorias where slug = 'belleza'), 4, 'Los materiales o equipos no estaban limpios'),
+  ('belleza_productos', (select id from categorias where slug = 'belleza'), 5, 'Usaron productos distintos, vencidos o de mala calidad'),
+  ('auto_incompleto', (select id from categorias where slug = 'auto'), 1, 'No se hizo todo lo que incluía el servicio'),
+  ('auto_calidad', (select id from categorias where slug = 'auto'), 2, 'El lavado o el trabajo quedó mal hecho'),
+  ('auto_danos', (select id from categorias where slug = 'auto'), 3, 'Mi vehículo quedó con rayas, golpes u otro daño'),
+  ('auto_falla', (select id from categorias where slug = 'auto'), 4, 'Mi vehículo presenta una falla después del servicio'),
+  ('auto_repuestos', (select id from categorias where slug = 'auto'), 5, 'Los repuestos o insumos son distintos o vienen con fallas'),
+  ('eventos_incompleto', (select id from categorias where slug = 'eventos'), 1, 'No se entregó todo lo contratado'),
+  ('eventos_calidad', (select id from categorias where slug = 'eventos'), 2, 'Los alimentos o materiales estaban en mal estado o eran de mala calidad'),
+  ('eventos_contenido', (select id from categorias where slug = 'eventos'), 3, 'La clase o actividad no fue la acordada'),
+  ('eventos_tiempo', (select id from categorias where slug = 'eventos'), 4, 'Duró menos de lo contratado o empezó muy tarde'),
+  ('eventos_danos', (select id from categorias where slug = 'eventos'), 5, 'Se dañó, manchó o perdió algo del lugar o de mis cosas')
+on conflict (codigo) do nothing;
+
 -- Prestadores verificados
 insert into prestadores (id, tipo, rut, nombre_visible, descripcion, estado_verificacion, creado_en) values
   ('fec9c0d3-87e5-478c-820d-cd93d85de877', 'empresa', '77.111.222-3', 'Brillo Hogar SpA', 'Empresa de aseo residencial con técnicos propios capacitados. Insumos y equipos incluidos en cada servicio.', 'aprobado', make_timestamptz(2019, 3, 1, 10, 0, 0, 'America/Santiago')),
@@ -462,8 +490,8 @@ insert into mensajes (solicitud_id, emisor_id, texto, contiene_contacto, creado_
   ('3810b713-b894-4838-87a8-616a790e3080', '370476a6-1964-4ac1-8c24-93443e063003', 'Hola, el departamento tiene 3 dormitorios y 2 baños.', false, least(((current_date + time '08:00') at time zone 'America/Santiago'), now() - interval '10 minutes')),
   ('b7b91e33-fa63-4181-8004-5d342c7ea29f', '03150e25-8e40-4f7f-8a70-c4dcad1cb173', 'Mejor escríbeme al [dato de contacto oculto]', true, ((current_date - 1 + time '12:00') at time zone 'America/Santiago'));
 
-insert into reportes (solicitud_id, autor_id, tipo, motivo, creado_en) values
-  ('206fa9be-96c5-415d-82ae-ff7e798c458d', 'a4564d89-c59d-469b-8296-35e2f299d393', 'reclamo_garantia', 'El masaje duró 35 minutos en vez de 60.', ((current_date - 3 + time '10:00') at time zone 'America/Santiago'));
+insert into reportes (solicitud_id, autor_id, tipo, motivo, motivo_garantia, creado_en) values
+  ('206fa9be-96c5-415d-82ae-ff7e798c458d', 'a4564d89-c59d-469b-8296-35e2f299d393', 'reclamo_garantia', 'El masaje duró 35 minutos en vez de 60.', 'belleza_incompleto', ((current_date - 3 + time '10:00') at time zone 'America/Santiago'));
 
 -- Horarios disponibles de ejemplo (las mismas reglas que js/data.js usa sin Supabase).
 insert into servicio_horarios (servicio_id, fecha, desde, hasta)

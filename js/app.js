@@ -18,6 +18,11 @@ const estrellas = r => '★'.repeat(Math.round(r)) + '☆'.repeat(5 - Math.round
 
 const buscarPrestador = id => PRESTADORES.find(p => p.id === id);
 const buscarServicio = id => SERVICIOS.find(s => s.id === id);
+// Motivo (de la lista cerrada) y relato del reclamo de garantía, listos para mostrar.
+const textoReclamo = r => {
+  const motivo = REGLAS.textoMotivo(r.reclamo?.motivo);
+  return `${motivo ? `<strong>Motivo:</strong> ${esc(motivo)}<br>` : ''}“${esc(r.reclamo?.texto || '')}”`;
+};
 const prestador = id => buscarPrestador(id) || { id, nombre: 'Prestador no disponible', tipo: 'independiente', rut: '—', rating: 0,
   resenas: 0, desde: '', comunas: [], color: '#64748B', bio: '', equipo: [], tecnicos: [], nTecnicos: 0, estado: 'suspendido' };
 const servicio = id => buscarServicio(id) || { id, prestadorId: null, cat: CATEGORIAS[0]?.id, nombre: 'Servicio no disponible',
@@ -450,13 +455,16 @@ function accionesCliente(r) {
         <button class="btn primary">Publicar reseña</button></form></div>`;
   }
   if (r.estado === 'Garantía vigente') {
+    const motivos = REGLAS.motivosDe(servicio(r.servicioId).cat);
     html += `<div class="card"><h3>¿Algo quedó mal?</h3><p class="muted small">Tu garantía vence el ${fFecha(r.garantiaVence)}. Primero le pedimos al mismo prestador que lo corrija sin cobrar mano de obra.</p>
-      <form data-form="reclamar" data-id="${r.id}"><label class="field"><span>Qué pasó</span><textarea name="texto" required></textarea></label>
+      <form data-form="reclamar" data-id="${r.id}"><fieldset class="field motivos"><legend>Motivo del reclamo</legend>
+        ${motivos.map(m => `<label class="check"><input type="radio" name="motivo" value="${m.codigo}" required> ${esc(m.texto)}</label>`).join('')}</fieldset>
+      <label class="field"><span>Qué pasó</span><textarea name="texto" required maxlength="2000" placeholder="Cuéntanos con detalle qué quedó mal"></textarea></label>
       <label class="field"><span>Fotos (opcional)</span><input type="file" accept="image/*" multiple></label>
       <button class="btn danger">Enviar reclamo</button></form></div>`;
   }
   if (r.estado === 'En disputa') {
-    html += `<div class="card"><div class="note warn"><strong>Estamos revisando tu reclamo.</strong><br>${esc(r.reclamo?.texto || '')}<br>Revisaremos los mensajes y las fotos y te contactaremos.</div></div>`;
+    html += `<div class="card"><div class="note warn"><strong>Estamos revisando tu reclamo.</strong><br>${textoReclamo(r)}<br>Revisaremos los mensajes y las fotos y te contactaremos.</div></div>`;
   }
   const demo = [];
   if (enNube()) return html;   // con Supabase, la otra parte entra con su propia cuenta
@@ -490,14 +498,14 @@ function accionesPrestador(r) {
       <button class="btn primary">Confirmar y cobrar</button></form></div>`;
   }
   if (r.estado === 'En disputa') {
-    return `<div class="card"><div class="note warn"><strong>El cliente hizo un reclamo:</strong> ${esc(r.reclamo?.texto || '')}<br>Walvo te contactará para coordinar la corrección.</div></div>`;
+    return `<div class="card"><div class="note warn"><strong>El cliente hizo un reclamo.</strong><br>${textoReclamo(r)}<br>Walvo te contactará para coordinar la corrección.</div></div>`;
   }
   return '';
 }
 
 function accionesAdmin(r) {
   if (r.estado !== 'En disputa') return '';
-  return `<div class="card"><h2>Resolver reclamo</h2><div class="note warn" style="margin-bottom:14px">${esc(r.reclamo?.texto || '')}</div>
+  return `<div class="card"><h2>Resolver reclamo</h2><div class="note warn" style="margin-bottom:14px">${textoReclamo(r)}</div>
     <div class="btn-row" style="flex-direction:column;align-items:stretch">
       <button class="btn" data-action="resolver" data-res="repetir" data-id="${r.id}">Repetir el servicio con el mismo prestador</button>
       <button class="btn" data-action="resolver" data-res="parcial" data-id="${r.id}">Devolver la retención al cliente (${fmt(desgloseDe(r).retencion)})</button>
@@ -835,7 +843,7 @@ function vistaAdmin(tab) {
     cuerpo = ds.length ? ds.map(r => `<div class="card req"><div>
       <div class="req-title">${esc(servicio(r.servicioId).nombre)} ${badgeEstado(r.estado)}</div>
       <div class="meta"><span>Pedido ${esc(r.numero)}</span><span>${ico('user')} ${esc(r.clienteNombre)}</span><span>${ico('team')} ${esc(prestador(r.prestadorId).nombre)}</span><span>${ico('cal')} ${fMomento(r.reclamo?.fecha || r.historial.at(-1).fecha)}</span></div>
-      <p class="small" style="margin:8px 0 0">“${esc(r.reclamo?.texto || '')}”${r.resolucion ? `<br><strong>Resolución:</strong> ${esc(r.resolucion)}` : ''}</p></div>
+      <p class="small" style="margin:8px 0 0">${textoReclamo(r)}${r.resolucion ? `<br><strong>Resolución:</strong> ${esc(r.resolucion)}` : ''}</p></div>
       <a class="btn ${r.estado === 'En disputa' ? 'primary' : ''} sm" href="#/reserva/${r.id}">${r.estado === 'En disputa' ? 'Revisar' : 'Abrir'}</a></div>`).join('')
       : vacio('check', 'No hay reclamos abiertos.');
   } else {
@@ -1147,7 +1155,7 @@ const FORMULARIOS = {
     toast(`Servicio confirmado. Se pagan ${fmt(desgloseDe(r).neto)} a tu cuenta.`);
   },
   async calificar(f, d, r) { await Datos.calificar(r, Number(d.puntaje), d.comentario); toast('Reseña publicada'); },
-  async reclamar(f, d, r) { await Datos.reclamar(r, d.texto); toast('Reclamo enviado. La garantía queda retenida mientras lo revisamos.'); },
+  async reclamar(f, d, r) { await Datos.reclamar(r, d.motivo, d.texto); toast('Reclamo enviado. La garantía queda retenida mientras lo revisamos.'); },
   async postular(f, d) {
     vistaOfrecer.resultado = await Datos.enviarPostulacion(f, {
       tipo: d.tipo, nombre: d.nombre.trim(), rut: d.rut.trim(), contacto: d.contacto.trim(), correo: d.correo.trim(),

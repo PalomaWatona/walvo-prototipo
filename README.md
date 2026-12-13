@@ -11,7 +11,7 @@ En los dos casos los pagos son simulados. La pasarela de pago queda fuera de est
 
 ## Qué se puede probar
 
-- **Cliente:** buscar por categoría y comuna, ver la ficha del servicio y del prestador (nombre, RUT, sello), elegir día y hora en el calendario del prestador (los días y horas tomados se ven ocupados), contratar, pagar (simulado), ver el estado del dinero, el código de confirmación, chatear (se ocultan teléfonos, correos, @usuarios y enlaces a WhatsApp o Telegram), calificar y reclamar la garantía.
+- **Cliente:** buscar por categoría y comuna, ver la ficha del servicio y del prestador (nombre, RUT, sello), elegir día y hora en el calendario del prestador (los días y horas tomados se ven ocupados), contratar, pagar (simulado), ver el estado del dinero, el código de confirmación, chatear (se ocultan teléfonos, correos, @usuarios y enlaces a WhatsApp o Telegram), calificar y reclamar la garantía eligiendo el motivo de una lista cerrada (5 por categoría).
 - **Empresa prestadora:** aceptar o rechazar solicitudes, asignar técnicos, marcar la llegada, ingresar el código del cliente, ver cobros (comisión, retención y liquidación) y marcar en un calendario los días y horarios en que atiende cada servicio.
 - **Administrador:** métricas, aprobación de postulaciones (con los documentos subidos), mediación de disputas, mensajes marcados y plazos vencidos.
 
@@ -62,6 +62,7 @@ supabase/
   migrations/           esquema, seguridad y procesos, en orden
   seed.sql              datos de ejemplo (generado desde js/data.js)
 scripts/generar-seed.mjs
+docs/terminos-y-condiciones.md  borrador de términos y condiciones (para revisión legal)
 tests/                  pruebas de las reglas (node --test)
 ```
 
@@ -73,6 +74,14 @@ Las migraciones:
 4. `20261213150000_ajustes_seguridad.sql`: ajustes que pidió el revisor de seguridad de Supabase.
 5. `20261213160000_publicar_solo_aprobados.sql`: deja crear o editar servicios solo a prestadores aprobados, en sus categorías (ver arriba).
 6. `20261213170000_disponibilidad.sql`: calendario de disponibilidad y cancelación tardía (ver abajo). Si la base tiene los datos de demostración, además les carga horarios de ejemplo y 7 reservas aceptadas para que se vean horas ocupadas.
+7. `20261213180000_postulacion_por_formulario.sql`: postulación de prestadores por formulario (ver arriba).
+8. `20261213190000_motivos_garantia.sql`: motivos del reclamo de garantía (ver abajo).
+
+### Motivos del reclamo de garantía
+
+Al reclamar la garantía, el cliente elige un motivo de una lista cerrada de 5 motivos por categoría y cuenta qué pasó. La lista está en tres lugares que deben calzar: `MOTIVOS_GARANTIA` en `js/reglas.js` (lo que ve la app), la tabla `motivos_garantia` (migración `20261213190000`) y la sección 11.4 de `docs/terminos-y-condiciones.md`, con la redacción formal. `node --test` revisa que los tres coincidan. El motivo queda en `reportes.motivo_garantia` y `reclamar_garantia(p_id, p_motivo, p_texto)` rechaza un motivo que no sea de la categoría del servicio. Los reclamos anteriores a este cambio quedan sin motivo.
+
+Para agregar o cambiar un motivo: edita `js/reglas.js`, escribe una migración nueva que actualice la tabla, actualiza los términos y regenera el seed.
 
 ### Calendario y cancelación
 

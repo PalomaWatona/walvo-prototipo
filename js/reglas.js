@@ -109,10 +109,58 @@ const REGLAS = (() => {
     return aceptado && horasQueFaltan < 24 ? Math.round(monto * CARGO_CANCELACION_TARDIA) : 0;
   }
 
+
+  /* ---------- motivos del reclamo de garantía ----------
+     Lista cerrada: 5 motivos por categoría. El cliente elige uno al reclamar.
+     Debe calzar con la tabla motivos_garantia de
+     supabase/migrations/20261213190000_motivos_garantia.sql (lo revisa tests/reglas.test.js)
+     y con la sección de garantía de docs/terminos-y-condiciones.md. */
+  const MOTIVOS_GARANTIA = {
+    aseo: [
+      { codigo: 'aseo_incompleto', texto: 'No se hizo todo lo que incluía el servicio' },
+      { codigo: 'aseo_calidad', texto: 'Quedó sucio o mal terminado' },
+      { codigo: 'aseo_danos', texto: 'Se dañó, manchó o perdió algo de mi casa' },
+      { codigo: 'aseo_productos', texto: 'Usaron productos o equipos inadecuados' },
+      { codigo: 'aseo_tiempo', texto: 'Trabajaron menos tiempo del contratado' },
+    ],
+    mascotas: [
+      { codigo: 'mascotas_incompleto', texto: 'No se hizo todo lo que incluía el servicio' },
+      { codigo: 'mascotas_resultado', texto: 'El baño, corte o arreglo quedó mal' },
+      { codigo: 'mascotas_salud', texto: 'Mi mascota quedó con una herida, irritación o malestar' },
+      { codigo: 'mascotas_procedimiento', texto: 'Hubo un error en la vacuna, el microchip u otro procedimiento' },
+      { codigo: 'mascotas_trato', texto: 'Trataron mal a mi mascota o dañaron algo' },
+    ],
+    belleza: [
+      { codigo: 'belleza_incompleto', texto: 'No se hizo todo lo que incluía el servicio o duró menos' },
+      { codigo: 'belleza_resultado', texto: 'El resultado no es el que acordamos o duró muy poco' },
+      { codigo: 'belleza_salud', texto: 'Tuve una herida, quemadura, alergia u otra reacción' },
+      { codigo: 'belleza_higiene', texto: 'Los materiales o equipos no estaban limpios' },
+      { codigo: 'belleza_productos', texto: 'Usaron productos distintos, vencidos o de mala calidad' },
+    ],
+    auto: [
+      { codigo: 'auto_incompleto', texto: 'No se hizo todo lo que incluía el servicio' },
+      { codigo: 'auto_calidad', texto: 'El lavado o el trabajo quedó mal hecho' },
+      { codigo: 'auto_danos', texto: 'Mi vehículo quedó con rayas, golpes u otro daño' },
+      { codigo: 'auto_falla', texto: 'Mi vehículo presenta una falla después del servicio' },
+      { codigo: 'auto_repuestos', texto: 'Los repuestos o insumos son distintos o vienen con fallas' },
+    ],
+    eventos: [
+      { codigo: 'eventos_incompleto', texto: 'No se entregó todo lo contratado' },
+      { codigo: 'eventos_calidad', texto: 'Los alimentos o materiales estaban en mal estado o eran de mala calidad' },
+      { codigo: 'eventos_contenido', texto: 'La clase o actividad no fue la acordada' },
+      { codigo: 'eventos_tiempo', texto: 'Duró menos de lo contratado o empezó muy tarde' },
+      { codigo: 'eventos_danos', texto: 'Se dañó, manchó o perdió algo del lugar o de mis cosas' },
+    ],
+  };
+
+  const motivosDe = categoria => MOTIVOS_GARANTIA[categoria] || [];
+  const textoMotivo = codigo => Object.values(MOTIVOS_GARANTIA).flat().find(m => m.codigo === codigo)?.texto || null;
+
   return { COMISION, RETENCION, DIAS_GARANTIA, HORAS_PARA_ACEPTAR, OCULTO, UNIDADES, ESTADOS,
     PASO_MIN, DURACION_POR_DEFECTO, ANTICIPACION_HORAS, CARGO_CANCELACION_TARDIA,
     desglose, contieneContacto, ocultarContacto, promedio,
-    minutos, hhmm, unirRangos, restarRango, horasDeInicio, cargoCancelacion };
+    minutos, hhmm, unirRangos, restarRango, horasDeInicio, cargoCancelacion,
+    MOTIVOS_GARANTIA, motivosDe, textoMotivo };
 })();
 
 if (typeof module !== 'undefined') module.exports = REGLAS;

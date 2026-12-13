@@ -169,7 +169,7 @@ function reservasSeed() {
     { id: 'R-1005', clienteId: 'c4', clienteNombre: 'Marcela Pinto', servicioId: 's11', prestadorId: 'p6', tecnico: 'Francisca Leiva',
       comuna: 'Ñuñoa', direccion: 'Av. Demo 1500', fecha: diasDesdeHoy(-4), hora: '18:00', monto: 30000, metodo: 'Tarjeta de crédito',
       estado: 'En disputa', codigo: '5530', calificado: false, garantiaVence: diasDesdeHoy(10),
-      reclamo: { texto: 'El masaje duró 35 minutos en vez de 60.', fecha: momentoHace(3) },
+      reclamo: { motivo: 'belleza_incompleto', texto: 'El masaje duró 35 minutos en vez de 60.', fecha: momentoHace(3) },
       historial: [
         { estado: 'Pagado', fecha: momentoHace(6) }, { estado: 'Aceptado', fecha: momentoHace(6, 12) },
         { estado: 'En curso', fecha: momentoHace(4, 18) }, { estado: 'Confirmado', fecha: momentoHace(4, 19) },
