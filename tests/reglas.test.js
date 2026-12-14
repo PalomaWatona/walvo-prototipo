@@ -230,16 +230,17 @@ test('plazo para aceptar: se dice en minutos y horas', () => {
 test('urgencias: la app y la base usan los mismos plazos y las mismas categorías', () => {
   const sql = fs.readFileSync(MIGRACION_URGENCIAS, 'utf8');
   const U = R.URGENCIA;
-  const contratar = fs.readFileSync(MIGRACION_PLAZO, 'utf8').slice(fs.readFileSync(MIGRACION_PLAZO, 'utf8').indexOf('function contratar'));
+  // Se revisa la última migración que redefine contratar(): es la que queda en la base.
+  const ultima = fs.readdirSync(path.join(__dirname, '../supabase/migrations')).sort()
+    .filter(f => fs.readFileSync(path.join(__dirname, '../supabase/migrations', f), 'utf8').includes('function contratar(')).at(-1);
+  assert.ok(ultima >= path.basename(MIGRACION_PLAZO), 'el plazo antes del inicio sigue en contratar()');
+  const texto = fs.readFileSync(path.join(__dirname, '../supabase/migrations', ultima), 'utf8');
+  const contratar = texto.slice(texto.search(/create (or replace )?function contratar\(/));
   const cuerpo = contratar.slice(0, contratar.indexOf('$$;'));
   assert.ok(cuerpo.includes(`v_antes := case when v_serv.urgencia then interval '${U.anticipacionMin} minutes' else interval '${R.ANTICIPACION_HORAS} hours' end;`), 'anticipación');
   assert.ok(cuerpo.includes(`v_acepta := now() + case when v_serv.urgencia and v_inicio < now() + interval '${U.ventanaHoras} hours'
                            then interval '${U.minutosParaAceptar} minutes' else interval '${R.HORAS_PARA_ACEPTAR} hours' end;`), 'plazo para aceptar');
   assert.ok(cuerpo.includes(`v_acepta := greatest(least(v_acepta, v_inicio - interval '${R.MINUTOS_ANTES_DEL_INICIO} minutes'), now() + interval '${U.minutosParaAceptar} minutes');`), 'termina antes del servicio');
-  // Es la última migración que redefine contratar().
-  const ultima = fs.readdirSync(path.join(__dirname, '../supabase/migrations')).sort()
-    .filter(f => fs.readFileSync(path.join(__dirname, '../supabase/migrations', f), 'utf8').includes('function contratar(')).at(-1);
-  assert.equal(ultima, path.basename(MIGRACION_PLAZO));
   const lista = sql.match(/set permite_urgencia = true where slug in \(([^)]+)\)/)[1].match(/'([a-z]+)'/g).map(x => x.slice(1, -1));
   assert.deepEqual(lista.sort(), [...U.categorias].sort());
   for (const c of U.categorias) assert.ok(R.MOTIVOS_GARANTIA[c], `${c} es una categoría de la app`);
@@ -251,4 +252,152 @@ test('urgencias: el seed marca las mismas categorías y la consulta veterinaria 
     assert.match(seed, new RegExp(`'${c}', '[^']+', ${R.URGENCIA.categorias.includes(c)}\\)`), c);
   }
   assert.match(seed, /'Consulta veterinaria de urgencia a domicilio'[\s\S]*?, 35000, 'servicio', 60, true\)/);
+});
+
+/* ---------- mapa: punto del servicio, distancia y costo del viaje ---------- */
+const MIGRACION_MAPA = path.join(__dirname, '../supabase/migrations/20261214060000_ubicacion_en_mapa.sql');
+const RANCAGUA = { lat: -34.1708, lng: -70.7444 }, MACHALI = { lat: -34.1806, lng: -70.6514 };
+
+test('mapa: distancia en línea recta con la fórmula del haverseno', () => {
+  assert.equal(R.distanciaKm(RANCAGUA, RANCAGUA), 0);
+  // Plaza de Armas de Santiago a la Plaza de los Héroes de Rancagua: unos 79 km en línea recta.
+  const km = R.distanciaKm({ lat: -33.4378, lng: -70.6505 }, { lat: -34.1702, lng: -70.7406 });
+  assert.ok(km > 78 && km < 83, `${km} km`);
+  // Es simétrica.
+  assert.equal(R.distanciaKm(RANCAGUA, MACHALI).toFixed(6), R.distanciaKm(MACHALI, RANCAGUA).toFixed(6));
+});
+
+test('mapa: costo del viaje de ida y vuelta con los valores por defecto', () => {
+  const v = R.costoViaje(RANCAGUA, MACHALI, { recibe: 23360 });
+  const recta = R.distanciaKm(RANCAGUA, MACHALI);
+  assert.equal(v.lineaRectaKm, Math.round(recta * 10) / 10);
+  assert.equal(v.kmIda, Math.round(recta * R.VIAJE.factorVial * 10) / 10);
+  assert.equal(v.kmIdaVuelta, Math.round(recta * R.VIAJE.factorVial * 2 * 10) / 10);
+  const esperado = Math.round(recta * R.VIAJE.factorVial * 2 / R.VIAJE.rendimientoKmL * R.VIAJE.precioLitroClp / 10) * 10;
+  assert.equal(v.costo, esperado);
+  assert.equal(v.costo % 10, 0, 'se redondea a decenas');
+  assert.equal(v.pctDeLoQueRecibe, Math.round(esperado / 23360 * 100));
+});
+
+test('mapa: el prestador puede usar su propio rendimiento y precio del litro', () => {
+  const base = R.costoViaje(RANCAGUA, MACHALI);
+  const propio = R.costoViaje(RANCAGUA, MACHALI, { rendimientoKmL: 20, precioLitroClp: R.VIAJE.precioLitroClp * 2 });
+  assert.equal(propio.rendimientoKmL, 20);
+  assert.ok(Math.abs(propio.costo - base.costo * 2 * R.VIAJE.rendimientoKmL / 20) <= 10);
+  // Valores vacíos o imposibles vuelven a los de referencia.
+  assert.equal(R.costoViaje(RANCAGUA, MACHALI, { rendimientoKmL: '', precioLitroClp: 0 }).costo, base.costo);
+  assert.equal(R.costoViaje(RANCAGUA, MACHALI).pctDeLoQueRecibe, null);
+});
+
+test('mapa: el precio de referencia de la bencina dice de dónde viene', () => {
+  assert.ok(R.VIAJE.precioLitroClp >= 800 && R.VIAJE.precioLitroClp <= 2500);
+  assert.match(R.VIAJE.fuentePrecio, /CNE/);
+  assert.match(R.VIAJE.fuentePrecio, /2026/);
+});
+
+test('mapa: solo se aceptan puntos de Chile continental', () => {
+  assert.ok(R.coordenadasValidas(-34.1708, -70.7444));                   // Rancagua
+  assert.ok(R.coordenadasValidas('-33.4378', '-70.6505'));               // texto de un formulario
+  assert.ok(R.coordenadasValidas(-18.48, -70.31));                       // Arica
+  assert.ok(R.coordenadasValidas(-53.16, -70.91));                       // Punta Arenas
+  assert.ok(!R.coordenadasValidas(-34.6037, -58.3816));                  // Buenos Aires
+  assert.ok(!R.coordenadasValidas(-70.7444, -34.1708));                  // al revés
+  assert.ok(!R.coordenadasValidas('', ''));
+  assert.ok(!R.coordenadasValidas(null, -70.7));
+  assert.ok(!R.coordenadasValidas(NaN, NaN));
+  assert.equal(R.redondearCoordenada(-34.1708123456), -34.170812);
+});
+
+test('mapa: la app y la base usan los mismos límites de Chile', () => {
+  const sql = fs.readFileSync(MIGRACION_MAPA, 'utf8');
+  const { latMin, latMax, lngMin, lngMax } = R.CHILE;
+  assert.ok(sql.includes(`p_latitud between ${latMin.toFixed(1)} and ${latMax.toFixed(1)} and p_longitud between ${lngMin.toFixed(1)} and ${lngMax.toFixed(1)}`));
+});
+
+test('mapa: contratar() guarda el punto y conserva lo demás de la versión anterior', () => {
+  const sql = fs.readFileSync(MIGRACION_MAPA, 'utf8');
+  const antes = fs.readFileSync(MIGRACION_URGENCIAS, 'utf8');
+  assert.ok(sql.includes('drop function contratar(uuid, integer, text, date, time, text, text);'));
+  assert.ok(sql.includes('grant execute on function contratar(uuid, integer, text, date, time, text, text, numeric, numeric) to authenticated;'));
+  assert.ok(sql.includes('grant select (latitud, longitud) on solicitudes to anon, authenticated;'), 'permiso de lectura de las columnas nuevas');
+  // Las reglas de urgencia, saldo y cargo de servicio siguen iguales.
+  for (const linea of ['v_antes := case when v_serv.urgencia', "raise exception 'Los servicios se pagan solo con tu saldo en Walvo.",
+    'perform pg_advisory_xact_lock', "perform _mover_saldo(v_uid, 'pago_servicio', -v_total"]) {
+    assert.ok(antes.includes(linea) && sql.includes(linea), linea);
+  }
+});
+
+test('mapa: las reservas de ejemplo tienen su punto, en Chile, y el seed lo carga', () => {
+  const vm = require('node:vm');
+  const datos = fs.readFileSync(path.join(__dirname, '../js/data.js'), 'utf8');
+  const D = vm.runInNewContext(`${datos}; ({ reservasSeed, puntosPartidaSeed, CENTRO_EJEMPLO, COMUNAS })`);
+  const reservas = D.reservasSeed();
+  for (const r of reservas) assert.ok(R.coordenadasValidas(r.lat, r.lng), r.id);
+  for (const c of D.COMUNAS) assert.ok(D.CENTRO_EJEMPLO[c], `centro de ${c}`);
+  // Cada punto queda a menos de 3 km del centro de su comuna.
+  for (const r of reservas) {
+    const [lat, lng] = D.CENTRO_EJEMPLO[r.comuna];
+    assert.ok(R.distanciaKm({ lat, lng }, r) < 3, `${r.id} en ${r.comuna}`);
+  }
+  for (const b of Object.values(D.puntosPartidaSeed())) assert.ok(R.coordenadasValidas(b.lat, b.lng));
+  const seed = fs.readFileSync(path.join(__dirname, '../supabase/seed.sql'), 'utf8');
+  assert.match(seed, /insert into solicitudes \(id, cliente_id, servicio_id, tecnico_id, comuna_id, direccion, latitud, longitud,/);
+  for (const r of reservas) assert.ok(seed.includes(`, ${r.lat}, ${r.lng}, `), `${r.id} en el seed`);
+  assert.match(seed, /insert into prestador_ubicaciones/);
+});
+
+test('mapa: el mapa carga antes que la app, desde una copia propia de Leaflet', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const i = s => html.indexOf(s);
+  assert.ok(i('vendor/leaflet/leaflet.css') > 0 && i('vendor/leaflet/leaflet.css') < i('css/styles.css'));
+  assert.ok(i('js/reglas.js') < i('vendor/leaflet/leaflet.js'));
+  assert.ok(i('vendor/leaflet/leaflet.js') < i('js/mapa.js') && i('js/mapa.js') < i('js/app.js'));
+  for (const f of ['leaflet.js', 'leaflet.css', 'LICENSE', 'images/marker-icon.png']) {
+    assert.ok(fs.existsSync(path.join(__dirname, '../vendor/leaflet', f)), f);
+  }
+  // Es la versión 1.9.4 publicada (mismo hash que el de la página de descargas de Leaflet).
+  const hash = require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(__dirname, '../vendor/leaflet/leaflet.js'))).digest('base64');
+  assert.equal(hash, '20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=');
+});
+
+test('mapa: el buscador respeta las reglas de Nominatim', () => {
+  const js = fs.readFileSync(path.join(__dirname, '../js/mapa.js'), 'utf8');
+  assert.match(js, /ultima \+ 1100 - Date\.now\(\)/, 'una consulta por segundo como máximo');
+  assert.match(js, /countrycodes: 'cl'/, 'solo resultados de Chile');
+  assert.match(js, /if \(url in cache\)/, 'guarda los resultados');
+  assert.match(js, /buscarDirecciones !== false/, 'se puede apagar desde la configuración');
+  assert.match(js, /openstreetmap\.org\/copyright/, 'muestra el crédito de OpenStreetMap');
+  // Sin autocompletar: no se busca mientras la persona escribe.
+  assert.doesNotMatch(js, /addEventListener\('input'/);
+});
+
+test('mapa: el factor de calle se puede cambiar desde la base', () => {
+  const base = R.costoViaje(RANCAGUA, MACHALI);
+  const largo = R.costoViaje(RANCAGUA, MACHALI, { factorVial: 1.5 });
+  assert.equal(largo.factorVial, 1.5);
+  assert.ok(largo.kmIda > base.kmIda);
+  assert.equal(R.costoViaje(RANCAGUA, MACHALI, { factorVial: 0.5 }).factorVial, R.VIAJE.factorVial, 'menos de 1 no tiene sentido');
+});
+
+test('bencina: los valores de respaldo de la app calzan con los de config_viaje', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261214070000_precio_bencina.sql'), 'utf8');
+  assert.ok(sql.includes(`rendimiento_km_l    numeric(4,1) not null default ${R.VIAJE.rendimientoKmL} `), 'rendimiento por defecto');
+  assert.equal(R.VIAJE.rendimientoKmL, 10, 'Martín pidió 10 km por litro');
+  assert.ok(sql.includes(`default ${R.VIAJE.factorVial.toFixed(2)} check (factor_vial`), 'factor de calle');
+  assert.ok(sql.includes(`precio_respaldo_clp integer      not null default ${R.VIAJE.precioLitroClp} `), 'precio de respaldo');
+  assert.ok(sql.includes(`default '${R.VIAJE.fuentePrecio}'`), 'fuente del precio de respaldo');
+  // La descarga diaria usa la API oficial de la CNE y nunca guarda credenciales en el código.
+  assert.match(sql, /https:\/\/api\.cne\.cl\/api\/v4\/estaciones/);
+  assert.match(sql, /vault\.decrypted_secrets/);
+  assert.match(sql, /cron\.schedule\('precio-bencina', '15 11 \* \* \*'/);
+  const codigo = sql.split('\n').filter(l => !l.trim().startsWith('--')).join('\n');
+  assert.doesNotMatch(codigo, /create_secret/, 'las credenciales las guarda Martín en Vault, no la migración');
+});
+
+test('bencina: el prestador ya no escribe el precio del litro a mano', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const datos = fs.readFileSync(path.join(__dirname, '../js/datos.js'), 'utf8');
+  assert.doesNotMatch(app, /name="precioLitro"/);
+  assert.doesNotMatch(datos, /precio_litro_clp/);
+  assert.match(datos, /rpc\('precios_bencina_vigentes'\)/);
 });

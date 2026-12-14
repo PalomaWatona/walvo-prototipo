@@ -5,4 +5,8 @@
 window.WALVO_CONFIG = {
   supabaseUrl: 'https://TU-PROYECTO.supabase.co',
   supabaseAnonKey: 'TU_CLAVE_PUBLICA',
+  // Opcional. Mapas (js/mapa.js): sin esta parte se usan el mapa de OpenStreetMap y el buscador Nominatim, gratis y sin clave.
+  // buscarDirecciones: false apaga el buscador de direcciones (el mapa sigue funcionando tocándolo).
+  // teselas y nominatim permiten cambiar a otro proveedor o a una instalación propia (ver README, «Mapas»).
+  // mapas: { buscarDirecciones: true, teselas: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', nominatim: 'https://nominatim.openstreetmap.org' },
 };
