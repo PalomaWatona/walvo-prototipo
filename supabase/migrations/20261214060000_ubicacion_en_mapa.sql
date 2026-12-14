@@ -10,7 +10,7 @@
 --    vehículo para estimar el combustible del viaje. Solo lo ven y lo cambian ese prestador y un administrador.
 --    La distancia y el costo se calculan en el navegador del prestador (costoViaje en js/reglas.js): la base
 --    no expone el punto de partida a nadie más.
--- 3. contratar() recibe p_latitud y p_longitud. Es la misma función de 20261214040000_veterinaria_y_urgencias.sql
+-- 3. contratar() recibe p_latitud y p_longitud. Es la misma función de 20261214050000_plazo_para_aceptar_antes_del_inicio.sql
 --    con esos dos parámetros al final; se borra la versión anterior para que no queden dos con el mismo nombre.
 
 -- 1. Punto del servicio en cada solicitud
@@ -104,8 +104,11 @@ begin
   -- Urgencia: desde 30 minutos antes. Los demás servicios, desde 2 horas antes.
   v_antes := case when v_serv.urgencia then interval '30 minutes' else interval '2 hours' end;
   if v_inicio < now() + v_antes then raise exception 'Elige una fecha y hora futuras'; end if;
-  -- Urgencia para las próximas 2 horas: 15 minutos para aceptar. Si no, el trigger pone las 24 horas de siempre.
-  if v_serv.urgencia and v_inicio < now() + interval '2 hours' then v_acepta := now() + interval '15 minutes'; end if;
+  -- Plazo para aceptar: 15 minutos si es una urgencia para las próximas 2 horas; si no, 24 horas.
+  -- En todos los casos termina 30 minutos antes de la hora del servicio, pero nunca dura menos de 15 minutos.
+  v_acepta := now() + case when v_serv.urgencia and v_inicio < now() + interval '2 hours'
+                           then interval '15 minutes' else interval '24 hours' end;
+  v_acepta := greatest(least(v_acepta, v_inicio - interval '30 minutes'), now() + interval '15 minutes');
   if p_medio is distinct from 'Dinero en cuenta' then
     raise exception 'Los servicios se pagan solo con tu saldo en Walvo. Recarga tu saldo por transferencia o con Webpay.';
   end if;

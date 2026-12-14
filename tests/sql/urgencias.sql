@@ -1,4 +1,5 @@
--- Pruebas de Veterinaria a domicilio y de los servicios de urgencia (migración 20261214040000).
+-- Pruebas de Veterinaria a domicilio, de los servicios de urgencia (migración 20261214040000) y del plazo
+-- para aceptar que termina antes del servicio (migración 20261214050000).
 -- Corren dentro de una transacción que se deshace al final, así que no dejan cambios.
 -- Se corren con tests/sql/correr.sh (Postgres local con el seed cargado). Cualquier falla detiene el script.
 \set ON_ERROR_STOP 1
@@ -96,16 +97,16 @@ reset role;
 
 ------------------------------------------------------------------------------------------------
 -- 3. Contratar: anticipación y plazo para aceptar
--- Horario de prueba de 00:00 a 23:59 hoy y mañana (hora de Chile), para no depender de la hora a la que corre la prueba.
+-- Horario de prueba de 00:00 a 23:59 hoy, mañana y pasado mañana (hora de Chile), para no depender de la hora a la que corre la prueba.
 delete from servicio_horarios where servicio_id in (pruebas.id('vet'), pruebas.id('aseo'));
 insert into servicio_horarios (servicio_id, fecha, desde, hasta)
 select s, (now() at time zone 'America/Santiago')::date + d, '00:00', '23:59'
-  from unnest(array[pruebas.id('vet'), pruebas.id('aseo')]) s, generate_series(0, 1) d;
+  from unnest(array[pruebas.id('vet'), pruebas.id('aseo')]) s, generate_series(0, 2) d;
 
 do $$
 begin
   -- A menos de 61 minutos de la medianoche, el servicio de 60 minutos no cabe en el horario de prueba de 45 minutos más.
-  if (pruebas.en(45))::time > time '22:58' or (pruebas.en(180))::time > time '22:58' then
+  if (pruebas.en(45))::time > time '22:58' or (pruebas.en(180))::time > time '22:58' or (pruebas.en(1620))::time > time '22:58' then
     raise exception 'FALLA: la prueba de urgencias no se puede correr cerca de la medianoche de Chile; corre de nuevo en una hora';
   end if;
 end $$;
@@ -121,8 +122,18 @@ select pruebas.exigir('una urgencia para dentro de 45 minutos tiene 15 minutos p
   (select acepta_antes_de = now() + interval '15 minutes' from solicitudes where id = pruebas.id('pedido_urgente')));
 insert into pruebas.ids select 'pedido_urgente_tarde', contratar(pruebas.id('vet'),
   (select comuna_id from cobertura where prestador_id = pruebas.id('vetmovil') limit 1), 'Calle 1', pruebas.en(180)::date, pruebas.en(180)::time);
-select pruebas.exigir('una urgencia para dentro de 3 horas tiene las 24 horas de siempre',
-  (select acepta_antes_de = now() + interval '24 hours' from solicitudes where id = pruebas.id('pedido_urgente_tarde')));
+select pruebas.exigir('una urgencia para dentro de 3 horas tiene hasta 30 minutos antes del servicio',
+  (select acepta_antes_de = (pruebas.en(180) at time zone 'America/Santiago') - interval '30 minutes'
+     from solicitudes where id = pruebas.id('pedido_urgente_tarde')));
+insert into pruebas.ids select 'pedido_normal_pronto', contratar(pruebas.id('aseo'), (select comuna_id from cobertura c join servicios s
+  on s.prestador_id = c.prestador_id where s.id = pruebas.id('aseo') limit 1), 'Calle 1', pruebas.en(150)::date, pruebas.en(150)::time);
+select pruebas.exigir('un servicio normal para dentro de 2 horas y media tiene hasta 30 minutos antes del servicio, no 24 horas',
+  (select acepta_antes_de = (pruebas.en(150) at time zone 'America/Santiago') - interval '30 minutes'
+     from solicitudes where id = pruebas.id('pedido_normal_pronto')));
+insert into pruebas.ids select 'pedido_normal_lejos', contratar(pruebas.id('aseo'), (select comuna_id from cobertura c join servicios s
+  on s.prestador_id = c.prestador_id where s.id = pruebas.id('aseo') limit 1), 'Calle 1', pruebas.en(1620)::date, pruebas.en(1620)::time);
+select pruebas.exigir('un servicio normal para dentro de 27 horas tiene las 24 horas de siempre',
+  (select acepta_antes_de = now() + interval '24 hours' from solicitudes where id = pruebas.id('pedido_normal_lejos')));
 select pruebas.debe_fallar('un servicio normal no se contrata con 45 minutos de anticipación',
   $q$select contratar(pruebas.id('aseo'), (select comuna_id from cobertura c join servicios s on s.prestador_id = c.prestador_id
      where s.id = pruebas.id('aseo') limit 1), 'Calle 1', pruebas.en(45)::date, pruebas.en(45)::time)$q$, 'P0001', 'futuras');
@@ -143,14 +154,22 @@ select pruebas.debe_fallar('VetMóvil acepta después del plazo',
 reset role;
 
 select set_config('request.jwt.claims', '{"role":"service_role"}', true);   -- como la tarea programada, sin usuario
-select pruebas.exigir('procesar_vencimientos devuelve la urgencia vencida y no la otra',
+select pruebas.exigir('procesar_vencimientos devuelve la urgencia vencida y no las otras',
   (procesar_vencimientos() ->> 'vencidas')::int = 1);
 select pruebas.exigir('la urgencia quedó vencida', (select estado = 'vencido' from solicitudes where id = pruebas.id('pedido_urgente')));
-select pruebas.exigir('la otra sigue esperando respuesta', (select estado = 'pagado' from solicitudes where id = pruebas.id('pedido_urgente_tarde')));
+select pruebas.exigir('las otras siguen esperando respuesta', (select bool_and(estado = 'pagado') from solicitudes
+  where id in (pruebas.id('pedido_urgente_tarde'), pruebas.id('pedido_normal_pronto'), pruebas.id('pedido_normal_lejos'))));
 select pruebas.exigir('se devolvió el precio y el cargo al saldo',
   _saldo(pruebas.id('cliente')) = (select saldo + pagado from saldo_antes));
 select pruebas.exigir('la nota dice 15 minutos',
   exists (select 1 from solicitud_eventos where solicitud_id = pruebas.id('pedido_urgente') and nota like 'Nadie aceptó en 15 minutos%'));
+
+-- Un plazo que no es de 15 minutos ni de 24 horas se dice como corresponde.
+update solicitudes set creado_en = now() - interval '91 minutes', acepta_antes_de = now() - interval '1 minute'
+ where id = pruebas.id('pedido_normal_pronto');
+select procesar_vencimientos();
+select pruebas.exigir('la nota de un plazo de hora y media dice 1 hora y 30 minutos',
+  exists (select 1 from solicitud_eventos where solicitud_id = pruebas.id('pedido_normal_pronto') and nota like 'Nadie aceptó en 1 hora y 30 minutos%'));
 
 ------------------------------------------------------------------------------------------------
 -- 5. Postulación: se puede adjuntar el título

@@ -1,4 +1,4 @@
--- Pruebas del precio diario de la bencina y de los valores del estimado del viaje (migración 20261214060000).
+-- Pruebas del precio diario de la bencina y de los valores del estimado del viaje (migración 20261214070000).
 -- Corren dentro de una transacción que se deshace al final, así que no dejan cambios.
 -- La API de la CNE no se llama: se prueba la lectura de su respuesta con estaciones de ejemplo.
 \set ON_ERROR_STOP 1

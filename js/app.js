@@ -96,7 +96,8 @@ const BADGE_ESTADO = {
   'Cerrado': '', 'Rechazado': 'bad', 'Vencido': 'bad', 'Cancelado': 'bad', 'Reembolsado': 'bad', 'En disputa': 'bad',
 };
 const badgeEstado = e => `<span class="badge ${BADGE_ESTADO[e] ?? ''}">${esc(e)}</span>`;
-// Servicio de urgencia: se contrata desde 30 minutos antes y el prestador tiene 15 minutos para aceptar.
+// Servicio de urgencia: se contrata desde 30 minutos antes y el prestador tiene 15 minutos para aceptar
+// (el plazo de cualquier solicitud termina 30 minutos antes del servicio).
 const U = REGLAS.URGENCIA;
 const badgeUrgencia = s => s.urgencia ? `<span class="badge warn">${ico('bolt')} Urgencias</span>` : '';
 const textoUrgencia = `Atiende urgencias: puedes pedirlo desde ${U.anticipacionMin} minutos antes. Si es para las próximas ${U.ventanaHoras} horas, el prestador tiene ${U.minutosParaAceptar} minutos para aceptar o te devolvemos todo a tu saldo.`;
@@ -223,7 +224,7 @@ function vistaInicio() {
     <div class="section-head"><h2>Cómo funciona</h2></div>
     <ol class="steps">
       <li><span class="n">1</span><h3>Elige con el precio a la vista</h3><p>Ves cuánto pagarás antes de contratar, y el nombre y RUT de quien te atiende.</p></li>
-      <li><span class="n">2</span><h3>Paga en la app</h3><p>Tu dinero queda en custodia. Si nadie acepta en 24 horas, te lo devolvemos completo.</p></li>
+      <li><span class="n">2</span><h3>Paga en la app</h3><p>Tu dinero queda en custodia. Si nadie acepta a tiempo, te lo devolvemos completo.</p></li>
       <li><span class="n">3</span><h3>Confirma con tu código</h3><p>Al terminar el trabajo entregas tu código de 4 dígitos y recién ahí se libera el pago.</p></li>
       <li><span class="n">4</span><h3>Quedas con garantía</h3><p>Durante ${DIAS_GARANTIA} días, si algo quedó mal, reclamas desde la app y se repite sin costo de mano de obra.</p></li>
     </ol>
@@ -434,7 +435,7 @@ function vistaServicio(id) {
         ${formulario}
       </div>
       <div class="ticket-cut"></div>
-      <div class="ticket-bottom small muted" style="display:flex;gap:10px">${ico('lock')}<span>Tu pago queda guardado hasta que confirmes con tu código. Si nadie acepta en ${s.urgencia ? `el plazo (${U.minutosParaAceptar} minutos si es para las próximas ${U.ventanaHoras} horas, 24 horas si es más adelante)` : '24 horas'}, te devolvemos todo.</span></div>
+      <div class="ticket-bottom small muted" style="display:flex;gap:10px">${ico('lock')}<span>Tu pago queda guardado hasta que confirmes con tu código. Si nadie acepta en ${s.urgencia ? `${U.minutosParaAceptar} minutos (si es para las próximas ${U.ventanaHoras} horas) o 24 horas (si es más adelante)` : '24 horas'}, o a más tardar ${REGLAS.MINUTOS_ANTES_DEL_INICIO} minutos antes del servicio, te devolvemos todo.</span></div>
     </aside>
   </div>`;
 }
@@ -1021,7 +1022,7 @@ function vistaAdmin(tab) {
       <div class="card table-wrap"><h2>Todos los servicios</h2><table class="data"><thead><tr><th>Pedido</th><th>Servicio</th><th>Cliente</th><th>Prestador</th><th>Estado</th><th class="r">Monto</th></tr></thead><tbody>
       ${[...R].sort((a, b) => numeroPedido(b) - numeroPedido(a)).map(r => `<tr><td><a href="#/reserva/${r.id}">${esc(r.numero)}</a></td><td>${esc(servicio(r.servicioId).nombre)}</td><td>${esc(r.clienteNombre)}</td><td>${esc(prestador(r.prestadorId).nombre)}</td><td>${badgeEstado(r.estado)}</td><td class="r">${fmt(r.monto)}</td></tr>`).join('')}
       </tbody></table></div>
-      <div class="card" style="margin-top:16px"><h3>Plazos vencidos</h3><p class="muted small">Devuelve el pago de las solicitudes que nadie aceptó a tiempo (${HORAS_PARA_ACEPTAR} horas, o ${U.minutosParaAceptar} minutos en una urgencia) y paga la garantía de las que terminaron sin reclamos.${enNube() ? ' Con pg_cron activo en Supabase, esto corre solo cada minuto.' : ''}</p>
+      <div class="card" style="margin-top:16px"><h3>Plazos vencidos</h3><p class="muted small">Devuelve el pago de las solicitudes que nadie aceptó a tiempo (${HORAS_PARA_ACEPTAR} horas, o ${U.minutosParaAceptar} minutos en una urgencia, y siempre ${REGLAS.MINUTOS_ANTES_DEL_INICIO} minutos antes del servicio) y paga la garantía de las que terminaron sin reclamos.${enNube() ? ' Con pg_cron activo en Supabase, esto corre solo cada minuto.' : ''}</p>
       <button class="btn" data-action="vencimientos">Procesar plazos vencidos</button></div>`;
   } else if (tab === 'verificaciones') {
     const ps = [...S.postulaciones].sort((a, b) => b.fecha.localeCompare(a.fecha));
@@ -1289,7 +1290,7 @@ const ACCIONES = {
     const urgencia = el.dataset.urgencia === '1';
     await Datos.cambiarUrgencia(el.dataset.servicio, urgencia);
     toast(urgencia ? `Marcado como urgencia: se puede pedir desde ${U.anticipacionMin} minutos antes y tienes ${U.minutosParaAceptar} minutos para aceptar`
-      : 'Ya no es un servicio de urgencia: se pide con 2 horas de anticipación y tienes 24 horas para aceptar');
+      : `Ya no es un servicio de urgencia: se pide con 2 horas de anticipación y tienes hasta 24 horas para aceptar, o hasta ${REGLAS.MINUTOS_ANTES_DEL_INICIO} minutos antes del servicio si es antes`);
   },
   async 'quitar-punto'() {
     if (!confirm('Sin punto de partida, tus solicitudes ya no mostrarán la distancia ni el costo del viaje. ¿Quitarlo?')) return NADA;

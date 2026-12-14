@@ -192,6 +192,7 @@ test('códigos de invitación: 6 letras y números, sin caracteres que se confun
 
 /* ---------- servicios de urgencia ---------- */
 const MIGRACION_URGENCIAS = path.join(__dirname, '../supabase/migrations/20261214040000_veterinaria_y_urgencias.sql');
+const MIGRACION_PLAZO = path.join(__dirname, '../supabase/migrations/20261214050000_plazo_para_aceptar_antes_del_inicio.sql');
 
 test('urgencias: se contratan desde 30 minutos antes; los demás servicios, desde 2 horas antes', () => {
   assert.equal(R.anticipacionMin(true), 30);
@@ -199,23 +200,47 @@ test('urgencias: se contratan desde 30 minutos antes; los demás servicios, desd
   assert.equal(R.anticipacionMin(undefined), 120);
 });
 
-test('urgencias: 15 minutos para aceptar si es para las próximas 2 horas; si no, 24 horas', () => {
+test('plazo para aceptar: 15 minutos en una urgencia próxima, 24 horas si no, y siempre 30 minutos antes del servicio', () => {
   const pago = Date.parse('2026-12-14T15:00:00Z');
   const en = min => new Date(pago + min * 60e3).toISOString();
-  assert.equal(R.aceptaAntesDe(pago, en(30), true), pago + 15 * 60e3);
+  assert.equal(R.aceptaAntesDe(pago, en(30), true), pago + 15 * 60e3);           // nunca menos de 15 minutos
   assert.equal(R.aceptaAntesDe(pago, en(119), true), pago + 15 * 60e3);
-  assert.equal(R.aceptaAntesDe(pago, en(120), true), pago + 24 * 3600e3);
-  assert.equal(R.aceptaAntesDe(pago, en(30), false), pago + 24 * 3600e3);
-  assert.equal(R.aceptaAntesDe(pago, en(600), false), pago + 24 * 3600e3);
+  assert.equal(R.aceptaAntesDe(pago, en(120), true), pago + 90 * 60e3);          // 30 minutos antes del servicio
+  assert.equal(R.aceptaAntesDe(pago, en(180), true), pago + 150 * 60e3);
+  assert.equal(R.aceptaAntesDe(pago, en(120), false), pago + 90 * 60e3);
+  assert.equal(R.aceptaAntesDe(pago, en(600), false), pago + 570 * 60e3);
+  assert.equal(R.aceptaAntesDe(pago, en(24 * 60 + 30), false), pago + 24 * 3600e3);
+  assert.equal(R.aceptaAntesDe(pago, en(3 * 24 * 60), false), pago + 24 * 3600e3);
+  for (let min = 30; min < 4000; min += 7) {
+    const plazo = R.aceptaAntesDe(pago, en(min), min % 2 === 0);
+    assert.ok(plazo >= pago + 15 * 60e3 && plazo <= pago + 24 * 3600e3, `${min} minutos`);
+    if (min >= 45) assert.ok(plazo <= Date.parse(en(min)) - 30 * 60e3, `${min} minutos: termina antes del servicio`);
+  }
+});
+
+test('plazo para aceptar: se dice en minutos y horas', () => {
+  assert.equal(R.textoDuracion(15 * 60e3), '15 minutos');
+  assert.equal(R.textoDuracion(60 * 60e3), '1 hora');
+  assert.equal(R.textoDuracion(90 * 60e3), '1 hora y 30 minutos');
+  assert.equal(R.textoDuracion(150 * 60e3), '2 horas y 30 minutos');
+  assert.equal(R.textoDuracion(24 * 3600e3), '24 horas');
+  assert.equal(R.textoDuracion(61 * 60e3), '1 hora y 1 minuto');
 });
 
 test('urgencias: la app y la base usan los mismos plazos y las mismas categorías', () => {
   const sql = fs.readFileSync(MIGRACION_URGENCIAS, 'utf8');
   const U = R.URGENCIA;
-  const contratar = sql.slice(sql.indexOf('function contratar'));
+  // Se revisa la última migración que redefine contratar(): es la que queda en la base.
+  const ultima = fs.readdirSync(path.join(__dirname, '../supabase/migrations')).sort()
+    .filter(f => fs.readFileSync(path.join(__dirname, '../supabase/migrations', f), 'utf8').includes('function contratar(')).at(-1);
+  assert.ok(ultima >= path.basename(MIGRACION_PLAZO), 'el plazo antes del inicio sigue en contratar()');
+  const texto = fs.readFileSync(path.join(__dirname, '../supabase/migrations', ultima), 'utf8');
+  const contratar = texto.slice(texto.search(/create (or replace )?function contratar\(/));
   const cuerpo = contratar.slice(0, contratar.indexOf('$$;'));
   assert.ok(cuerpo.includes(`v_antes := case when v_serv.urgencia then interval '${U.anticipacionMin} minutes' else interval '${R.ANTICIPACION_HORAS} hours' end;`), 'anticipación');
-  assert.ok(cuerpo.includes(`v_inicio < now() + interval '${U.ventanaHoras} hours' then v_acepta := now() + interval '${U.minutosParaAceptar} minutes'`), 'plazo para aceptar');
+  assert.ok(cuerpo.includes(`v_acepta := now() + case when v_serv.urgencia and v_inicio < now() + interval '${U.ventanaHoras} hours'
+                           then interval '${U.minutosParaAceptar} minutes' else interval '${R.HORAS_PARA_ACEPTAR} hours' end;`), 'plazo para aceptar');
+  assert.ok(cuerpo.includes(`v_acepta := greatest(least(v_acepta, v_inicio - interval '${R.MINUTOS_ANTES_DEL_INICIO} minutes'), now() + interval '${U.minutosParaAceptar} minutes');`), 'termina antes del servicio');
   const lista = sql.match(/set permite_urgencia = true where slug in \(([^)]+)\)/)[1].match(/'([a-z]+)'/g).map(x => x.slice(1, -1));
   assert.deepEqual(lista.sort(), [...U.categorias].sort());
   for (const c of U.categorias) assert.ok(R.MOTIVOS_GARANTIA[c], `${c} es una categoría de la app`);
@@ -230,7 +255,7 @@ test('urgencias: el seed marca las mismas categorías y la consulta veterinaria 
 });
 
 /* ---------- mapa: punto del servicio, distancia y costo del viaje ---------- */
-const MIGRACION_MAPA = path.join(__dirname, '../supabase/migrations/20261214050000_ubicacion_en_mapa.sql');
+const MIGRACION_MAPA = path.join(__dirname, '../supabase/migrations/20261214060000_ubicacion_en_mapa.sql');
 const RANCAGUA = { lat: -34.1708, lng: -70.7444 }, MACHALI = { lat: -34.1806, lng: -70.6514 };
 
 test('mapa: distancia en línea recta con la fórmula del haverseno', () => {
@@ -355,7 +380,7 @@ test('mapa: el factor de calle se puede cambiar desde la base', () => {
 });
 
 test('bencina: los valores de respaldo de la app calzan con los de config_viaje', () => {
-  const sql = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261214060000_precio_bencina.sql'), 'utf8');
+  const sql = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261214070000_precio_bencina.sql'), 'utf8');
   assert.ok(sql.includes(`rendimiento_km_l    numeric(4,1) not null default ${R.VIAJE.rendimientoKmL} `), 'rendimiento por defecto');
   assert.equal(R.VIAJE.rendimientoKmL, 10, 'Martín pidió 10 km por litro');
   assert.ok(sql.includes(`default ${R.VIAJE.factorVial.toFixed(2)} check (factor_vial`), 'factor de calle');

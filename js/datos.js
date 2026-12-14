@@ -95,8 +95,7 @@ function opcionesDeHora(servicioId, fecha) {
 const permiteUrgencia = cat => !!CATEGORIAS.find(c => c.id === cat)?.urgencia;
 const plazoParaAceptar = r => r.aceptaAntesDe ? new Date(r.aceptaAntesDe).getTime()
   : new Date(r.historial?.[0]?.fecha || Date.now()).getTime() + REGLAS.HORAS_PARA_ACEPTAR * 3600e3;
-const textoPlazo = r => plazoParaAceptar(r) - new Date(r.historial?.[0]?.fecha || r.creadoEn || Date.now()).getTime() <= 3600e3
-  ? `${REGLAS.URGENCIA.minutosParaAceptar} minutos` : `${REGLAS.HORAS_PARA_ACEPTAR} horas`;
+const textoPlazo = r => REGLAS.textoDuracion(plazoParaAceptar(r) - new Date(r.creadoEn || r.historial?.[0]?.fecha || Date.now()).getTime());
 
 /* ---------- modo local (navegador) ---------- */
 function setEstado(r, estado, nota) {
@@ -202,7 +201,7 @@ function armarBilleteraLocal() {
   for (const r of S.reservas) r.pagoConSaldo = pagadoConSaldoLocal(r);
 }
 
-// Columnas de solicitudes que lee la app. extra: las del mapa (migración 20261214050000), si la base ya las tiene.
+// Columnas de solicitudes que lee la app. extra: las del mapa (migración 20261214060000), si la base ya las tiene.
 // Valores del estimado del viaje cuando no hay base o no se pudieron leer: los de reglas.js, sin precio del día.
 const viajePorDefecto = () => ({ rendimientoKmL: REGLAS.VIAJE.rendimientoKmL, factorVial: REGLAS.VIAJE.factorVial, precios: {},
   respaldo: { precio: REGLAS.VIAJE.precioLitroClp, fuente: REGLAS.VIAJE.fuentePrecio } });
@@ -396,7 +395,7 @@ const Local = {
     p.estado = ok ? 'Aprobado' : 'Rechazado';
     return p.nombre;
   },
-  // Solicitudes sin respuesta a tiempo (24 horas, o 15 minutos en una urgencia) y garantías cumplidas
+  // Solicitudes sin respuesta a tiempo (24 horas, o 15 minutos en una urgencia, y siempre 30 minutos antes del servicio) y garantías cumplidas
   // (en Supabase lo hace procesar_vencimientos()).
   async vencimientos() {
     let vencidas = 0, cerradas = 0;

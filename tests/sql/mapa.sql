@@ -1,4 +1,4 @@
--- Pruebas del punto en el mapa y del punto de partida del prestador (migración 20261214050000).
+-- Pruebas del punto en el mapa y del punto de partida del prestador (migración 20261214060000).
 -- Corren dentro de una transacción que se deshace al final, así que no dejan cambios.
 -- Se corren con tests/sql/correr.sh (Postgres local con el seed cargado). Cualquier falla detiene el script.
 \set ON_ERROR_STOP 1
