@@ -53,7 +53,11 @@ const MAPA = (() => {
       if (espera > 0) await new Promise(r => setTimeout(r, espera));
       ultima = Date.now();
       const res = await fetch(url, { headers: { Accept: 'application/json' }, referrerPolicy: 'strict-origin-when-cross-origin' });
-      if (!res.ok) throw new Error('El buscador de direcciones no respondió (' + res.status + ')');
+      if (!res.ok) {
+        const error = new Error('El buscador de direcciones no respondió (' + res.status + ')');
+        error.limite = res.status === 429 || res.status === 403;   // demasiadas consultas o bloqueo temporal
+        throw error;
+      }
       const datos = await res.json();
       guardarCache(url, datos);
       return datos;
@@ -77,13 +81,90 @@ const MAPA = (() => {
       .some(v => sinTildes(v) === c) || sinTildes(r.display_name).includes(c);
   }
 
+  // Deja la dirección escrita como la entiende Nominatim: sin la comuna repetida ni "Chile" (se agregan aparte),
+  // con las abreviaturas comunes escritas completas y sin departamento, casa ni oficina, que no están en el mapa.
+  function limpiarDireccion(texto, comuna) {
+    let t = String(texto || '').replace(/\s+/g, ' ').trim();
+    t = t.replace(/\s*,?\s*\b(depto|dpto|departamento|of|oficina|casa|block|torre|piso|local)\b\.?\s*(n[°º]?\.?\s*)?([a-z]\b|\d[\w-]*).*$/i, '');
+    t = t.replace(/(^|\s)(n[°ºo]\.?|nro\.?|n[uú]m(ero)?\.?|#)\s*(?=\d)/gi, '$1');
+    const largas = [[/^(av|avd|avda|avda)\.?\s+/i, 'Avenida '], [/^(pje|psje|pje)\.?\s+/i, 'Pasaje '],
+      [/^(pob|pobl)\.?\s+/i, 'Población '], [/^(gral)\.?\s+/i, 'General '], [/^(stgo)\.?\s*$/i, 'Santiago']];
+    const partes = t.split(',').map(x => x.trim()).filter(Boolean).map(x => largas.reduce((y, [re, por]) => y.replace(re, por), x))
+      .filter(x => sinTildes(x) !== 'chile' && !(comuna && sinTildes(x) === sinTildes(comuna)));
+    t = partes.join(', ');
+    // "Av. Brasil 1050 Rancagua": la comuna pegada al final, sin coma.
+    if (comuna) {
+      const c = sinTildes(comuna), sin = sinTildes(t);
+      if (sin.endsWith(' ' + c)) t = t.slice(0, t.length - comuna.length).trim();
+    }
+    return t;
+  }
+  // La calle sin el número, para buscar al menos la calle cuando el número no está en el mapa.
+  // Solo se quita el número del final de la calle: "Calle 5 Norte 123" queda "Calle 5 Norte".
+  function sinNumero(t) {
+    const [calle, ...resto] = t.split(',');
+    return [calle.replace(/\s+\d+\s*[a-z]?(\s*-\s*\d+)?\s*$/i, '').trim(), ...resto.map(x => x.trim())].filter(Boolean).join(', ');
+  }
+  // Cuadro de unos 15 km alrededor de la comuna: los resultados cercanos salen primero (no excluye los demás).
+  function cuadro(comuna) {
+    const c = CENTROS[comuna];
+    if (!c) return {};
+    const d = 0.15;
+    return { viewbox: [c[1] - d, c[0] + d, c[1] + d, c[0] - d].map(n => n.toFixed(4)).join(',') };
+  }
+  // Las consultas que se prueban, en orden, hasta que una encuentre algo. Cada una cuenta para el límite de 1 por segundo.
+  function consultasPara(texto, comuna) {
+    const t = limpiarDireccion(texto, comuna);
+    if (!t) return [];
+    const base = { countrycodes: 'cl', limit: '5', addressdetails: '1', ...cuadro(comuna) };
+    const lista = [];
+    // Si la persona escribió la ciudad o el barrio después de una coma, se respeta primero lo que escribió.
+    const conLugar = t.includes(',');
+    if (conLugar) lista.push({ ...base, q: `${t}, Chile` });
+    else if (comuna) lista.push({ ...base, street: t, city: comuna, country: 'Chile' });
+    if (comuna) lista.push({ ...base, q: `${t}, ${comuna}, Chile` });
+    if (!conLugar) lista.push({ ...base, q: `${t}, Chile` });            // la dirección está en otra comuna
+    // Si el número no está en el mapa, al menos la calle: el punto queda aproximado y se avisa.
+    const calle = sinNumero(t);
+    if (calle && calle !== t) {
+      lista.push({ ...base, q: [calle, conLugar ? '' : comuna, 'Chile'].filter(Boolean).join(', '), aproximado: '1' });
+    }
+    // Sin repetir la misma consulta.
+    const vistas = new Set();
+    return lista.filter(c => { const k = JSON.stringify(c); if (vistas.has(k)) return false; vistas.add(k); return true; });
+  }
+  const aOpcion = (r, comuna, aproximado) => ({ lat: Number(r.lat), lng: Number(r.lon), texto: textoCorto(r),
+    detalle: lugarDe(r), enComuna: enComuna(r, comuna), aproximado: !!aproximado });
+  // Comuna o ciudad del resultado, para distinguir dos calles con el mismo nombre.
+  function lugarDe(r) {
+    const a = r.address || {};
+    return a.suburb && a.suburb !== (a.city || a.town) ? `${a.suburb}, ${a.city || a.town || a.village || ''}`.replace(/, $/, '')
+      : a.city || a.town || a.village || a.municipality || '';
+  }
+  // Busca la dirección. Devuelve null si no encuentra nada, o el mejor resultado con hasta 4 opciones más.
   async function buscar(texto, comuna) {
     if (!buscadorActivo()) throw new Error('La búsqueda de direcciones está apagada. Marca el punto tocando el mapa.');
-    const q = [texto, comuna, 'Chile'].filter(Boolean).join(', ');
-    const lista = await pedir('search', { q, countrycodes: 'cl', limit: '5', addressdetails: '1' });
-    const elegido = (lista || []).find(r => enComuna(r, comuna)) || (lista || [])[0];
-    if (!elegido) return null;
-    return { lat: Number(elegido.lat), lng: Number(elegido.lon), texto: textoCorto(elegido), enComuna: enComuna(elegido, comuna) };
+    let falla = null;
+    for (const consulta of consultasPara(texto, comuna)) {
+      const { aproximado, ...params } = consulta;
+      let respuesta;
+      try { respuesta = await pedir('search', params); } catch (e) {
+        if (e.limite) throw e;          // demasiadas consultas: no se sigue insistiendo
+        falla = e; continue;            // otra falla en una consulta: se prueba la siguiente
+      }
+      const lista = (Array.isArray(respuesta) ? respuesta : []).filter(r => REGLAS.coordenadasValidas(r.lat, r.lon));
+      if (!lista.length) continue;
+      // Primero los de la comuna elegida, sin repetir puntos casi iguales (menos de 30 m).
+      const ordenados = [...lista.filter(r => enComuna(r, comuna)), ...lista.filter(r => !enComuna(r, comuna))];
+      const opciones = [];
+      for (const r of ordenados) {
+        const o = aOpcion(r, comuna, aproximado);
+        if (!opciones.some(x => REGLAS.distanciaKm(x, o) < 0.03)) opciones.push(o);
+      }
+      return { ...opciones[0], opciones: opciones.slice(0, 5) };
+    }
+    if (falla) throw falla;
+    return null;
   }
   async function describir(lat, lng) {
     if (!buscadorActivo()) return null;
@@ -155,6 +236,43 @@ const MAPA = (() => {
       avisar('Punto marcado. Puedes arrastrarlo para ajustarlo.');
       if (revisar) revisarComuna(la, ln);
     }
+    // Pone el punto de un resultado de la búsqueda y explica qué tan seguro es.
+    function elegir(r) {
+      poner(r.lat, r.lng, { centrar: true, revisar: false });
+      const donde = r.texto || 'la dirección';
+      if (r.aproximado) avisar(`No encontramos ese número en el mapa, así que marcamos ${donde}. Arrastra el marcador hasta el lugar exacto.`, true);
+      else if (!r.enComuna && comuna?.value) avisar(`Encontramos ${donde}${r.detalle ? `, en ${r.detalle}` : ''}, pero parece estar fuera de ${comuna.value}. Revísala o toca el mapa.`, true);
+      else avisar(`Encontramos ${donde}${r.detalle ? `, ${r.detalle}` : ''}. Si el marcador no quedó justo en el lugar, arrástralo.`);
+    }
+    // Cuando la búsqueda encuentra varios lugares, se muestran para elegir el correcto.
+    let cajaOpciones = null;
+    function mostrarOpciones(opciones) {
+      if (!cajaOpciones) {
+        cajaOpciones = document.createElement('div');
+        cajaOpciones.className = 'mapa-opciones';
+        cajaOpciones.setAttribute('role', 'group');
+        cajaOpciones.setAttribute('aria-label', 'Otros lugares que coinciden con la búsqueda');
+        (estado || el).after(cajaOpciones);
+      }
+      cajaOpciones.replaceChildren();
+      cajaOpciones.hidden = !opciones.length;
+      if (!opciones.length) return;
+      const titulo = document.createElement('span');
+      titulo.className = 'muted small';
+      titulo.textContent = '¿No es ahí? Otros lugares con ese nombre:';
+      cajaOpciones.append(titulo);
+      opciones.forEach((o, i) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn sm' + (i === 0 ? ' activo' : '');
+        b.textContent = [o.texto, o.detalle].filter(Boolean).join(', ') || 'Lugar ' + (i + 1);
+        b.addEventListener('click', () => {
+          cajaOpciones.querySelectorAll('button').forEach(x => x.classList.toggle('activo', x === b));
+          elegir(o);
+        });
+        cajaOpciones.append(b);
+      });
+    }
     if (tiene) poner(Number(lat.value), Number(lng.value), { revisar: false });
     mapa.on('click', e => poner(e.latlng.lat, e.latlng.lng));
 
@@ -168,16 +286,16 @@ const MAPA = (() => {
       boton.addEventListener('click', async () => {
         const t = texto?.value.trim();
         if (!t) { avisar('Escribe la dirección y vuelve a tocar «Buscar».', true); texto?.focus(); return; }
-        boton.disabled = true; avisar('Buscando la dirección…');
+        boton.disabled = true; avisar('Buscando la dirección…'); mostrarOpciones([]);
         try {
           const r = await buscar(t, comuna?.value);
-          if (!r) { avisar('No encontramos esa dirección. Revisa cómo está escrita o toca el mapa donde corresponde.', true); return; }
-          poner(r.lat, r.lng, { centrar: true, revisar: false });
-          avisar(r.enComuna
-            ? `Encontramos ${r.texto || 'la dirección'}. Si el marcador no quedó justo en el lugar, arrástralo.`
-            : `Encontramos ${r.texto || 'una dirección'}, pero parece estar fuera de ${comuna.value}. Revísala o toca el mapa.`, !r.enComuna);
+          if (!r) { avisar('No encontramos esa dirección. Prueba sin el departamento o con el nombre completo de la calle, o toca el mapa donde corresponde.', true); return; }
+          elegir(r);
+          if (r.opciones.length > 1) mostrarOpciones(r.opciones);
         } catch (e) {
-          avisar('No pudimos buscar la dirección ahora. Toca el mapa donde se hará el servicio.', true);
+          avisar(e.limite
+            ? 'El buscador de direcciones está ocupado. Espera unos segundos y vuelve a buscar, o toca el mapa.'
+            : 'No pudimos buscar la dirección ahora. Toca el mapa donde se hará el servicio.', true);
         } finally { boton.disabled = false; }
       });
       // Enter en el campo de dirección busca en el mapa en vez de enviar el formulario.
@@ -216,5 +334,6 @@ const MAPA = (() => {
   const enlaceOSM = (lat, lng) => `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`;
   const enlaceRuta = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
 
-  return { disponible, buscadorActivo, montar, buscar, describir, enlaceOSM, enlaceRuta, CENTROS };
+  return { disponible, buscadorActivo, montar, buscar, describir, enlaceOSM, enlaceRuta, CENTROS,
+    limpiarDireccion, consultasPara };
 })();

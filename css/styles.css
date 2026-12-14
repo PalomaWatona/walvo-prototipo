@@ -578,3 +578,8 @@ fieldset.motivos .check input { margin-top: 2px; flex-shrink: 0; }
 .pin-mapa.base span { background: var(--ambar, #B45309); }
 .facts.viaje { margin-bottom: 0; }
 @media (max-width: 560px) { .facts.viaje { grid-template-columns: 1fr; } .mapa { height: 260px; } }
+
+/* Opciones cuando la búsqueda de direcciones encuentra varios lugares */
+.mapa-opciones { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 0; }
+.mapa-opciones > span { flex-basis: 100%; }
+.mapa-opciones .btn.activo { border-color: var(--cobalto); box-shadow: inset 0 0 0 1px var(--cobalto); }
