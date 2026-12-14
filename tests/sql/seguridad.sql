@@ -1,5 +1,6 @@
 -- Pruebas de seguridad de la base: las vistas son de solo lectura, nadie lee el código de
--- confirmación cifrado y confirmar_codigo bloquea al quinto código equivocado.
+-- confirmación cifrado, confirmar_codigo bloquea al quinto código equivocado y solo un
+-- administrador reinicia esos intentos.
 -- Corren dentro de una transacción que se deshace al final, así que no dejan cambios.
 -- Se corren con tests/sql/correr.sh (Postgres local con el seed cargado). Cualquier falla detiene el script.
 \set ON_ERROR_STOP 1
@@ -44,7 +45,8 @@ select s.id as solicitud, c.codigo,
                 (select i.usuario_id from independientes i where i.prestador_id = s.prestador_id),
                 (select m.usuario_id from empresa_miembros m
                   where m.empresa_id = s.prestador_id and m.activo and m.rol = 'administrador' limit 1)) as prestador_usuario,
-       s.cliente_id
+       s.cliente_id,
+       (select u.id from usuarios u where u.es_admin limit 1) as admin
   from solicitudes s join codigos_confirmacion c on c.solicitud_id = s.id
  where s.codigo_conf_hash is not null
  order by s.creado_en desc limit 1;
@@ -138,16 +140,60 @@ begin
   get diagnostics n = row_count;
   perform pruebas.exigir('prestador no puede reiniciar los intentos', n = 0);
 end $$;
+
+-- 4. Solo un administrador reinicia los intentos, y con eso el mismo código vuelve a servir.
+select pruebas.debe_fallar('el prestador reinicia sus propios intentos',
+  format('select reiniciar_intentos_codigo(%L)', (select solicitud from pruebas.datos)), 'P0001');
 reset role;
 
--- 4. Con menos de 5 errores, el código correcto sí confirma.
-update solicitudes set intentos_codigo = 4 where id = (select solicitud from pruebas.datos);
 set local role authenticated;
-select pruebas.exigir('con 4 errores el código correcto confirma',
-  confirmar_codigo((select solicitud from pruebas.datos), (select codigo from pruebas.datos)));
+select set_config('request.jwt.claims',
+  json_build_object('sub', (select cliente_id from pruebas.datos), 'role', 'authenticated')::text, true);
+select pruebas.debe_fallar('el cliente reinicia los intentos',
+  format('select reiniciar_intentos_codigo(%L)', (select solicitud from pruebas.datos)), 'P0001');
+reset role;
+
+set local role anon;
+select set_config('request.jwt.claims', '{"role":"anon"}', true);
+select pruebas.debe_fallar('alguien sin cuenta reinicia los intentos',
+  format('select reiniciar_intentos_codigo(%L)', (select solicitud from pruebas.datos)));
+reset role;
+
+set local role authenticated;
+select set_config('request.jwt.claims',
+  json_build_object('sub', (select admin from pruebas.datos), 'role', 'authenticated')::text, true);
+select reiniciar_intentos_codigo((select solicitud from pruebas.datos));
+select pruebas.exigir('el administrador reinicia los intentos a 0',
+  (select intentos_codigo from solicitudes where id = (select solicitud from pruebas.datos)) = 0);
+select pruebas.exigir('el reinicio queda en el historial', exists (
+  select 1 from solicitud_eventos where solicitud_id = (select solicitud from pruebas.datos)
+     and nota like 'Un administrador de Walvo reinició los intentos%(había 5 fallidos).'));
+select pruebas.debe_fallar('reiniciar un servicio sin intentos fallidos',
+  format('select reiniciar_intentos_codigo(%L)', (select solicitud from pruebas.datos)), 'P0001');
+reset role;
+
+-- Después del reinicio, el prestador tiene otros 5 intentos: con 4 errores más, el mismo código confirma.
+set local role authenticated;
+select set_config('request.jwt.claims',
+  json_build_object('sub', (select prestador_usuario from pruebas.datos), 'role', 'authenticated')::text, true);
+do $$
+declare
+  d pruebas.datos := (select d from pruebas.datos d);
+  malo text := case when d.codigo = '0000' then '0001' else '0000' end;
+begin
+  for i in 1..4 loop perform confirmar_codigo(d.solicitud, malo); end loop;
+  perform pruebas.exigir('con 4 errores después del reinicio el mismo código confirma', confirmar_codigo(d.solicitud, d.codigo));
+end $$;
 reset role;
 select pruebas.exigir('queda en garantía', (select estado::text from solicitudes
   where id = (select solicitud from pruebas.datos)) = 'garantia_vigente');
+
+set local role authenticated;
+select set_config('request.jwt.claims',
+  json_build_object('sub', (select admin from pruebas.datos), 'role', 'authenticated')::text, true);
+select pruebas.debe_fallar('reiniciar un servicio que ya no está en curso',
+  format('select reiniciar_intentos_codigo(%L)', (select solicitud from pruebas.datos)), 'P0001');
+reset role;
 
 -- 5. Ninguna vista del esquema public tiene permisos de escritura para la API, aunque hoy Postgres
 --    no pueda escribir en ella (por ejemplo las que unen tablas). Revisa también las que se creen después.

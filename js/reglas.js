@@ -6,6 +6,7 @@ const REGLAS = (() => {
   const COMISION = 0.12;      // comisión de Walvo por servicio (por defecto; cada prestador puede tener la suya)
   const RETENCION = 0.15;     // retención de garantía
   const DIAS_GARANTIA = 7;    // debe calzar con confirmar_codigo() en la migración del saldo y con los términos (11.1)
+  const INTENTOS_CODIGO = 5;  // códigos equivocados antes de que confirmar_codigo() rechace todo; un administrador los reinicia
   // Saldo en Walvo: recargas permitidas (lo mismo que la tabla recargas de 20261213200000_garantia_7_dias_y_saldo.sql).
   const RECARGA_MIN = 1000;
   const RECARGA_MAX = 1000000;
@@ -176,7 +177,7 @@ const REGLAS = (() => {
   const motivosDe = categoria => MOTIVOS_GARANTIA[categoria] || [];
   const textoMotivo = codigo => Object.values(MOTIVOS_GARANTIA).flat().find(m => m.codigo === codigo)?.texto || null;
 
-  return { COMISION, RETENCION, DIAS_GARANTIA, HORAS_PARA_ACEPTAR, OCULTO, UNIDADES, ESTADOS,
+  return { COMISION, RETENCION, DIAS_GARANTIA, INTENTOS_CODIGO, HORAS_PARA_ACEPTAR, OCULTO, UNIDADES, ESTADOS,
     PASO_MIN, DURACION_POR_DEFECTO, ANTICIPACION_HORAS, CARGO_CANCELACION_TARDIA,
     desglose, contieneContacto, ocultarContacto, promedio,
     minutos, hhmm, unirRangos, restarRango, horasDeInicio, cargoCancelacion,
