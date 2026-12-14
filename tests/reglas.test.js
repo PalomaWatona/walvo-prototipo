@@ -420,3 +420,26 @@ test('bencina: el prestador ya no escribe el precio del litro a mano', () => {
   assert.doesNotMatch(datos, /precio_litro_clp/);
   assert.match(datos, /rpc\('precios_bencina_vigentes'\)/);
 });
+
+test('datosServicio limpia y revisa lo que el prestador escribe al editar un servicio', () => {
+  assert.deepEqual(R.datosServicio({ nombre: '  Aseo   de cocina ', precio: '28000', unidad: 'servicio', duracion: '90', incluye: 'Cocina\n\n  Horno  ' }),
+    { nombre: 'Aseo de cocina', precio: 28000, unidad: 'servicio', duracionMin: 90, incluye: ['Cocina', 'Horno'] });
+  assert.equal(R.datosServicio({ nombre: 'Aseo', precio: 5000, unidad: 'unidad', duracion: '', incluye: ['Todo'] }).duracionMin, null);
+  const base = { nombre: 'Aseo', precio: 5000, unidad: 'servicio', duracion: 60, incluye: 'Todo' };
+  for (const [cambio, error] of [
+    [{ nombre: ' a ' }, /nombre/], [{ nombre: 'x'.repeat(121) }, /120/],
+    [{ precio: 999 }, /precio/], [{ precio: 1500.5 }, /precio/], [{ precio: 'mil' }, /precio/],
+    [{ unidad: 'hora' }, /unidad/], [{ unidad: 'toString' }, /unidad/],
+    [{ duracion: 10 }, /duración/], [{ duracion: 2000 }, /duración/],
+    [{ incluye: ' \n ' }, /incluye/],
+  ]) assert.throws(() => R.datosServicio({ ...base, ...cambio }), error, JSON.stringify(cambio));
+});
+
+test('la edición del servicio escribe solo columnas que la API deja escribir y nunca la categoría', () => {
+  const datos = fs.readFileSync(path.join(__dirname, '../js/datos.js'), 'utf8');
+  const nube = datos.slice(datos.lastIndexOf('async editarServicio'));
+  const update = nube.slice(nube.indexOf('.update({'), nube.indexOf('}).eq(')).match(/\b(\w+):/g).map(x => x.slice(0, -1));
+  assert.deepEqual(update.sort(), ['duracion_min', 'incluye', 'nombre', 'precio_clp', 'unidad']);
+  const permitidas = ['categoria_id', 'nombre', 'incluye', 'precio_clp', 'unidad', 'duracion_min', 'activo', 'urgencia'];
+  assert.ok(update.every(c => permitidas.includes(c)));
+});

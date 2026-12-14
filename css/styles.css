@@ -583,3 +583,6 @@ fieldset.motivos .check input { margin-top: 2px; flex-shrink: 0; }
 .mapa-opciones { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 0; }
 .mapa-opciones > span { flex-basis: 100%; }
 .mapa-opciones .btn.activo { border-color: var(--cobalto); box-shadow: inset 0 0 0 1px var(--cobalto); }
+
+/* Servicio elegido para editar en «Mis servicios» del prestador */
+.svc.elegido { border-color: var(--cobalto); box-shadow: 0 0 0 2px var(--cobalto); }

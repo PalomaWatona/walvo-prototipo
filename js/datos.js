@@ -149,9 +149,9 @@ function armarCalendarioLocal() {
 }
 // Catálogo local: el de data.js más los servicios que se agregaron en el prototipo, con los pausados marcados.
 function armarCatalogoLocal() {
-  S.serviciosNuevos ??= []; S.pausados ??= []; S.urgencias ??= {};
+  S.serviciosNuevos ??= []; S.pausados ??= []; S.urgencias ??= {}; S.ediciones ??= {};
   for (const c of CATEGORIAS) c.urgencia = REGLAS.URGENCIA.categorias.includes(c.id);
-  reemplazar(SERVICIOS, [...SERVICIOS_BASE, ...S.serviciosNuevos].map(x => ({ ...x, activo: !S.pausados.includes(x.id),
+  reemplazar(SERVICIOS, [...SERVICIOS_BASE, ...S.serviciosNuevos].map(x => ({ ...x, ...S.ediciones[x.id], activo: !S.pausados.includes(x.id),
     urgencia: S.urgencias[x.id] ?? !!x.urgencia })));
   for (const p of PRESTADORES) p.categorias = [...new Set(SERVICIOS_BASE.filter(x => x.prestadorId === p.id).map(x => x.cat))];
 }
@@ -266,6 +266,13 @@ const Local = {
       if (rangos.some(([a, b]) => a >= b)) throw new Error('Cada horario debe terminar después de empezar');
     }
     S.horarios[servicioId] = { ...previos, ...Object.fromEntries(Object.entries(horarios).map(([f, r]) => [f, REGLAS.unirRangos(r)]).filter(([, r]) => r.length)) };
+  },
+  // Editar los datos de un servicio propio. La categoría no cambia; los pedidos ya pagados guardan su precio.
+  async editarServicio(id, d) {
+    const s = SERVICIOS.find(x => x.id === id);
+    if (!s || s.prestadorId !== SESION.prestadorId) throw new Error('Solo puedes editar tus propios servicios');
+    S.ediciones[id] = REGLAS.datosServicio(d);
+    armarCatalogoLocal();
   },
   async cambiarServicio(id, activo) {
     S.pausados = activo ? S.pausados.filter(x => x !== id) : [...new Set([...S.pausados, id])];
@@ -810,6 +817,14 @@ const Nube = {
   guardarHorarios(servicioId, horarios) {
     const lista = Object.entries(horarios).flatMap(([fecha, rangos]) => REGLAS.unirRangos(rangos).map(([desde, hasta]) => ({ fecha, desde, hasta })));
     return this.rpc('guardar_horarios', { p_servicio: servicioId, p_horarios: lista });
+  },
+  // Solo cambian las columnas que la base deja escribir (migración 20261214080000). La política servicios_edicion
+  // deja editar solo al prestador aprobado dueño del servicio; si no es suyo, la base no actualiza ninguna fila.
+  async editarServicio(id, d) {
+    const v = REGLAS.datosServicio(d);
+    const filas = await this.q(this.sb.from('servicios').update({ nombre: v.nombre, incluye: v.incluye.join('\n'),
+      precio_clp: v.precio, unidad: v.unidad, duracion_min: v.duracionMin }).eq('id', id).select('id'));
+    if (!filas?.length) throw new Error('No pudimos guardar: solo un prestador aprobado edita sus propios servicios, en sus categorías');
   },
   cambiarServicio(id, activo) { return this.q(this.sb.from('servicios').update({ activo }).eq('id', id)); },
   cambiarUrgencia(id, urgencia) { return this.q(this.sb.from('servicios').update({ urgencia: !!urgencia }).eq('id', id)); },

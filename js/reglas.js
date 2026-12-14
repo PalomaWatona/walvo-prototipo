@@ -285,6 +285,26 @@ const REGLAS = (() => {
   }
   const textoKm = km => (km < 10 ? km.toFixed(1).replace('.', ',') : String(Math.round(km))) + ' km';
 
+  // Datos que el prestador escribe al editar un servicio: los limpia y revisa antes de guardarlos.
+  // La categoría no está aquí porque no se cambia al editar (los motivos de garantía de los pedidos dependen de ella).
+  const PRECIO_MIN = 1000, PRECIO_MAX = 99999999, NOMBRE_MAX = 120, DURACION_MIN = 15, DURACION_MAX = 1440;
+  function datosServicio({ nombre, precio, unidad, duracion, incluye } = {}) {
+    const n = String(nombre ?? '').trim().replace(/\s+/g, ' ');
+    if (n.length < 3) throw new Error('Escribe el nombre del servicio');
+    if (n.length > NOMBRE_MAX) throw new Error(`El nombre puede tener hasta ${NOMBRE_MAX} caracteres`);
+    const p = Number(precio);
+    if (!Number.isInteger(p) || p < PRECIO_MIN || p > PRECIO_MAX) throw new Error(`El precio tiene que ser un número entero desde $${PRECIO_MIN.toLocaleString('es-CL')}`);
+    if (!Object.hasOwn(UNIDADES, unidad)) throw new Error('Elige una unidad de cobro de la lista');
+    let d = null;
+    if (duracion !== undefined && duracion !== null && String(duracion).trim() !== '') {
+      d = Number(duracion);
+      if (!Number.isInteger(d) || d < DURACION_MIN || d > DURACION_MAX) throw new Error(`La duración va de ${DURACION_MIN} a ${DURACION_MAX} minutos`);
+    }
+    const lineas = (Array.isArray(incluye) ? incluye : String(incluye ?? '').split('\n')).map(x => String(x).trim()).filter(Boolean);
+    if (!lineas.length) throw new Error('Escribe al menos una línea en «Qué incluye»');
+    return { nombre: n, precio: p, unidad, duracionMin: d, incluye: lineas };
+  }
+
   const motivosDe = categoria => MOTIVOS_GARANTIA[categoria] || [];
   const textoMotivo = codigo => Object.values(MOTIVOS_GARANTIA).flat().find(m => m.codigo === codigo)?.texto || null;
 
@@ -293,7 +313,7 @@ const REGLAS = (() => {
     URGENCIA, MINUTOS_ANTES_DEL_INICIO, anticipacionMin, aceptaAntesDe, textoDuracion,
     desglose, contieneContacto, ocultarContacto, promedio,
     minutos, hhmm, unirRangos, restarRango, horasDeInicio, cargoCancelacion,
-    MOTIVOS_GARANTIA, motivosDe, textoMotivo,
+    MOTIVOS_GARANTIA, motivosDe, textoMotivo, PRECIO_MIN, datosServicio,
     RECARGA_MIN, RECARGA_MAX, RECARGAS_PENDIENTES_MAX, PAGO_CON_SALDO, ERROR_SOLO_SALDO,
     saldoAlcanza, errorSaldo, recargaValida, devolucionAlCancelar,
     CARGO_SERVICIO, REFERIDOS, totalAPagar, normalizarCodigo, codigoInvitacionValido,
