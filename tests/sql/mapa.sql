@@ -108,8 +108,9 @@ select pruebas.debe_fallar('contratar con un punto en Buenos Aires',
 select pruebas.debe_fallar('contratar con latitud y longitud al revés',
   $q$select contratar(pruebas.id('vet'), pruebas.comuna(), 'Calle 1', pruebas.en(240)::date, pruebas.en(240)::time,
      null, 'Dinero en cuenta', -70.74, -34.17)$q$, 'P0001', 'no está en Chile');
--- Sin política de escritura en solicitudes, el intento no cambia ninguna fila.
-update solicitudes set latitud = -33.4, longitud = -70.6 where id = pruebas.id('con_punto');
+-- La API no tiene permiso de escribir en solicitudes: el intento se rechaza.
+select pruebas.debe_fallar('el cliente cambia el punto directo en la tabla',
+  $q$update solicitudes set latitud = -33.4, longitud = -70.6 where id = pruebas.id('con_punto')$q$);
 reset role;
 select pruebas.exigir('el cliente no puede cambiar el punto después de contratar',
   (select latitud = -34.170812 from solicitudes where id = pruebas.id('con_punto')));

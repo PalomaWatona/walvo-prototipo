@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Aplica todas las migraciones y el seed en un Postgres local temporal y corre las pruebas de seguridad, del cargo de servicio, de los referidos, de las urgencias, del mapa y del precio de la bencina.
+# Aplica todas las migraciones y el seed en un Postgres local temporal y corre las pruebas de seguridad, del cargo de servicio, de los referidos, de las urgencias, del mapa, del precio de la bencina y de los permisos de escritura.
 # Necesita Postgres 15 o más nuevo con pgcrypto (initdb, pg_ctl y psql en el PATH, o PG_BIN apuntando a ellos).
 # Uso: tests/sql/correr.sh
 set -euo pipefail
@@ -22,3 +22,4 @@ sql -f "$raiz/tests/sql/cargo_y_referidos.sql"
 sql -f "$raiz/tests/sql/urgencias.sql"
 sql -f "$raiz/tests/sql/mapa.sql"
 sql -f "$raiz/tests/sql/bencina.sql"
+sql -f "$raiz/tests/sql/permisos.sql"

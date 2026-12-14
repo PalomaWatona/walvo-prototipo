@@ -1,4 +1,4 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.120.0';
 import { servir } from '../_compartido/http.ts';
 import { avisarPostulacion } from './logica.ts';
 

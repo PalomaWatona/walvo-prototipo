@@ -770,7 +770,7 @@ const Nube = {
     // El aviso no bloquea: si el correo no está configurado o falla, la postulación igual queda en el panel.
     let avisoEnviado = false;
     try {
-      const { data, error } = await this.sb.functions.invoke('avisar-postulacion', { body: { id, sitio: location.href } });
+      const { data, error } = await this.sb.functions.invoke('avisar-postulacion', { body: { id } });
       if (error) throw error;
       avisoEnviado = !!data?.enviado;
     } catch (e) { console.warn('No se pudo avisar por correo', e); }

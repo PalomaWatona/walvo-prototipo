@@ -360,6 +360,25 @@ test('mapa: el mapa carga antes que la app, desde una copia propia de Leaflet', 
   assert.equal(hash, '20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=');
 });
 
+test('supabase-js: versión fija 2.120.0, desde una copia propia y la misma en las Edge Functions', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const i = s => html.indexOf(s);
+  // Ningún script viene de otro sitio: una versión nueva de un CDN no puede cambiar la app sin aviso.
+  for (const [, src] of html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)) assert.doesNotMatch(src, /^(https?:)?\/\//, src);
+  assert.ok(i('vendor/supabase-js/supabase.js?v=2.120.0') > 0, 'index.html carga la copia propia');
+  assert.ok(i('vendor/supabase-js/supabase.js') < i('js/datos.js'), 'antes de la capa de datos');
+  assert.ok(fs.existsSync(path.join(__dirname, '../vendor/supabase-js/LICENSE')));
+  // Es dist/umd/supabase.js del paquete @supabase/supabase-js 2.120.0 publicado en npm.
+  const archivo = fs.readFileSync(path.join(__dirname, '../vendor/supabase-js/supabase.js'));
+  assert.equal(require('node:crypto').createHash('sha256').update(archivo).digest('base64'), 'Qdi7c0qBLEG4dqVb60EP6Be185EO/6LAyuUZnv3R5HQ=');
+  assert.match(archivo.toString('utf8'), /2\.120\.0/);
+  for (const f of ['avisar-postulacion', 'aprobar-postulacion', 'recarga-webpay']) {
+    const ts = fs.readFileSync(path.join(__dirname, '../supabase/functions', f, 'index.ts'), 'utf8');
+    const versiones = [...ts.matchAll(/npm:@supabase\/supabase-js@([^'"]+)/g)].map(m => m[1]);
+    assert.deepEqual(versiones, ['2.120.0'], f);
+  }
+});
+
 test('mapa: el buscador respeta las reglas de Nominatim', () => {
   const js = fs.readFileSync(path.join(__dirname, '../js/mapa.js'), 'utf8');
   assert.match(js, /ultima \+ 1100 - Date\.now\(\)/, 'una consulta por segundo como máximo');

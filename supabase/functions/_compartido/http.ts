@@ -55,3 +55,19 @@ export function urlDelSitio(valor: unknown, req: Request): string | null {
     return null;
   }
 }
+
+// Dirección del sitio guardada en los secretos (SITIO_URL). Solo se acepta https, o localhost para probar,
+// y sin búsqueda ni ancla. Es la única dirección que va en correos a terceros: nunca la que manda el navegador,
+// porque cualquiera puede llamar a la función con un origen y una dirección inventados.
+export function urlConfigurada(valor: unknown): string | null {
+  if (typeof valor !== 'string' || !valor.trim()) return null;
+  try {
+    const u = new URL(valor.trim());
+    if (u.protocol !== 'https:' && !(u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname))) return null;
+    if (u.username || u.password) return null;
+    u.hash = ''; u.search = '';
+    return u.toString();
+  } catch {
+    return null;
+  }
+}

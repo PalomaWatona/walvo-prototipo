@@ -1,12 +1,13 @@
 // Avisa por correo al administrador de Walvo que llegó una postulación de prestador.
 // La llama el navegador justo después de enviar el formulario, con el id de la postulación.
 // No confía en lo que manda el navegador: lee la postulación con la clave de servidor y solo avisa una vez,
-// si está pendiente y se creó hace menos de una hora.
+// si está pendiente y se creó hace menos de una hora. El enlace al panel sale solo de SITIO_URL: la función es
+// pública, así que una dirección que llegue en la solicitud podría llevar el correo del administrador a un sitio falso.
 //
 // Secretos: AVISO_CORREO (a quién avisar), RESEND_API_KEY, CORREO_REMITENTE (opcional) y SITIO_URL (opcional,
-// dirección del sitio para el enlace al panel).
+// dirección del sitio para el enlace al panel; sin ella, el correo dice dónde revisarla, sin enlace).
 
-import { ErrorVisible, esUuid, json, leerJson, urlDelSitio } from '../_compartido/http.ts';
+import { ErrorVisible, esUuid, json, leerJson, urlConfigurada } from '../_compartido/http.ts';
 import { enviarCorreo, esc } from '../_compartido/correo.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -14,7 +15,7 @@ type Db = any;
 type Deps = { db: Db; env: (k: string) => string | undefined; fetch: typeof fetch };
 
 export async function avisarPostulacion(req: Request, { db, env, fetch }: Deps): Promise<Response> {
-  const { id, sitio } = await leerJson(req);
+  const { id } = await leerJson(req);
   if (!esUuid(id)) throw new ErrorVisible('Falta la postulación');
   const para = env('AVISO_CORREO');
   if (!para || !env('RESEND_API_KEY')) return json(200, { enviado: false, motivo: 'sin_configurar' });
@@ -32,7 +33,7 @@ export async function avisarPostulacion(req: Request, { db, env, fetch }: Deps):
     db.from('comunas').select('nombre').in('id', p.comunas),
     db.storage.from('postulaciones').list(p.id),
   ]);
-  const base = urlDelSitio(sitio, req) || env('SITIO_URL') || '';
+  const base = urlConfigurada(env('SITIO_URL')) || '';
   const panel = base ? base.replace(/#.*$/, '') + '#/admin/verificaciones' : '';
   const filasDatos: [string, string][] = [
     ['Tipo', p.tipo === 'empresa' ? 'Empresa con técnicos' : 'Trabaja por su cuenta'],
