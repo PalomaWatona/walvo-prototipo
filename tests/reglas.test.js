@@ -76,8 +76,9 @@ test('cargoCancelacion cobra la mitad solo si estaba aceptado y faltan menos de 
 const fs = require('node:fs');
 const path = require('node:path');
 
-test('hay exactamente 5 motivos de garantía por cada una de las 5 categorías', () => {
-  assert.deepEqual(Object.keys(R.MOTIVOS_GARANTIA).sort(), ['aseo', 'auto', 'belleza', 'eventos', 'mascotas']);
+test('hay exactamente 5 motivos de garantía por cada una de las 8 categorías', () => {
+  assert.deepEqual(Object.keys(R.MOTIVOS_GARANTIA).sort(),
+    ['armado', 'aseo', 'auto', 'belleza', 'eventos', 'fletes', 'mascotas', 'reparaciones']);
   for (const [cat, ms] of Object.entries(R.MOTIVOS_GARANTIA)) {
     assert.equal(ms.length, 5, cat);
     for (const m of ms) {
@@ -86,7 +87,7 @@ test('hay exactamente 5 motivos de garantía por cada una de las 5 categorías',
     }
   }
   const codigos = Object.values(R.MOTIVOS_GARANTIA).flat().map(m => m.codigo);
-  assert.equal(new Set(codigos).size, 25);
+  assert.equal(new Set(codigos).size, 40);
 });
 
 test('textoMotivo y motivosDe', () => {
@@ -97,12 +98,25 @@ test('textoMotivo y motivosDe', () => {
   assert.deepEqual(R.motivosDe('otra'), []);
 });
 
-test('los motivos de la migración son los mismos de js/reglas.js', () => {
-  const sql = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261213190000_motivos_garantia.sql'), 'utf8');
+test('los motivos de las migraciones son los mismos de js/reglas.js', () => {
+  const sql = ['20261213190000_motivos_garantia.sql', '20261214030000_categorias_reparaciones_armado_fletes.sql']
+    .map(f => fs.readFileSync(path.join(__dirname, '../supabase/migrations', f), 'utf8')).join('\n');
   const filas = [...sql.matchAll(/\('([a-z_]+)', '([a-z]+)', (\d+), '((?:[^']|'')*)'\)/g)]
     .map(([, codigo, cat, orden, texto]) => ({ codigo, cat, orden: Number(orden), texto: texto.replace(/''/g, "'") }));
   const esperado = Object.entries(R.MOTIVOS_GARANTIA).flatMap(([cat, ms]) => ms.map((m, i) => ({ codigo: m.codigo, cat, orden: i + 1, texto: m.texto })));
   assert.deepEqual(filas, esperado);
+});
+
+test('las categorías de la app tienen ícono, color y motivos de garantía', () => {
+  const datos = fs.readFileSync(path.join(__dirname, '../js/data.js'), 'utf8');
+  const app = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '../css/styles.css'), 'utf8');
+  const cats = [...datos.matchAll(/\{ id: '([a-z]+)', nombre: '[^']+', icono:/g)].map(m => m[1]);
+  assert.deepEqual([...cats].sort(), Object.keys(R.MOTIVOS_GARANTIA).sort());
+  for (const c of cats) {
+    assert.match(app, new RegExp(`^  ${c}: '<`, 'm'), `ícono de ${c}`);
+    assert.equal(css.split(`--t-${c}:`).length - 1, 2, `color claro y oscuro de ${c}`);
+  }
 });
 
 test('cada motivo de garantía aparece en los términos y condiciones', () => {

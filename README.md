@@ -80,6 +80,7 @@ Las migraciones:
 8. `20261213190000_motivos_garantia.sql`: motivos del reclamo de garantía (ver abajo).
 9. `20261213200000_garantia_7_dias_y_saldo.sql`: garantía de 7 días, saldo en Walvo, pago con saldo y recargas (ver abajo).
 10. `20261213210000_pago_solo_con_saldo.sql`: los servicios se pagan solo con el saldo en Walvo; `contratar()` rechaza tarjeta de crédito y de débito.
+11. `20261214030000_categorias_reparaciones_armado_fletes.sql`: categorías Reparaciones del hogar, Armado e instalación y Fletes y mudanzas, con sus motivos de garantía (ver abajo).
 
 ### Saldo en Walvo y recargas
 
@@ -97,6 +98,8 @@ Las migraciones:
 Al reclamar la garantía, el cliente elige un motivo de una lista cerrada de 5 motivos por categoría y cuenta qué pasó. La lista está en tres lugares que deben calzar: `MOTIVOS_GARANTIA` en `js/reglas.js` (lo que ve la app), la tabla `motivos_garantia` (migración `20261213190000`) y la sección 11.4 de `docs/terminos-y-condiciones.md`, con la redacción formal. `node --test` revisa que los tres coincidan. El motivo queda en `reportes.motivo_garantia` y `reclamar_garantia(p_id, p_motivo, p_texto)` rechaza un motivo que no sea de la categoría del servicio. Los reclamos anteriores a este cambio quedan sin motivo.
 
 Para agregar o cambiar un motivo: edita `js/reglas.js`, escribe una migración nueva que actualice la tabla, actualiza los términos y regenera el seed.
+
+Para agregar una categoría: súmala a `CATEGORIAS` en `js/data.js`, dale ícono en `ICO` de `js/app.js` y color (`--t-` y su nombre, en modo claro y oscuro) en `css/styles.css`, escribe sus 5 motivos como arriba, crea la categoría con una migración nueva y regenera el seed. `node --test` avisa si falta alguna de estas piezas. Así se agregaron Reparaciones del hogar, Armado e instalación y Fletes y mudanzas (migración `20261214030000`), que quedan activas apenas se aplica la migración: aparecen en el buscador y en el formulario de postulación, aunque todavía no tengan servicios publicados.
 
 ### Calendario y cancelación
 
