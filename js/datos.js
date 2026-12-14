@@ -393,7 +393,7 @@ const Local = {
     S.postulaciones.push({
       id: 'PO-' + (S.seq++), tipo: d.tipo, nombre: d.nombre, rut: d.rut, contacto: d.contacto, correo: d.correo, telefono: d.telefono,
       categorias: fd.getAll('categorias'), comunas: fd.getAll('comunas'),
-      descripcion: d.descripcion, documentos: docs, fecha: new Date().toISOString(), estado: 'Pendiente',
+      descripcion: d.descripcion, servicioDetalle: d.servicioDetalle, documentos: docs, fecha: new Date().toISOString(), estado: 'Pendiente',
     });
     return { avisoEnviado: false, documentosFallidos: [] };
   },
@@ -607,7 +607,7 @@ const Nube = {
         ...forms.map((p, i) => ({
           id: p.id, origen: 'formulario', tipo: p.tipo, nombre: p.nombre, rut: p.rut, contacto: p.contacto, correo: p.correo,
           telefono: p.telefono, categorias: p.categorias.map(id => slugDe[id]).filter(Boolean),
-          comunas: p.comunas.map(id => comunaDe[id]).filter(Boolean), descripcion: p.descripcion || '',
+          comunas: p.comunas.map(id => comunaDe[id]).filter(Boolean), descripcion: p.descripcion || '', servicioDetalle: p.servicio_detalle || '',
           documentos: archivos[i].map(a => ({ nombre: ETIQUETA_DOC[a.name.split('-')[0]] || a.name, ruta: `${p.id}/${a.name}`, bucket: 'postulaciones' })),
           fecha: p.creado_en, estado: { pendiente: 'Pendiente', aprobada: 'Aprobado', rechazada: 'Rechazado' }[p.estado], motivo: p.motivo_rechazo,
         })),
@@ -764,7 +764,8 @@ const Nube = {
     const catId = Object.fromEntries(CATEGORIAS.map(c => [c.id, c.dbId]));
     const id = await this.rpc('enviar_postulacion', { p_tipo: d.tipo, p_nombre: d.nombre, p_rut: d.rut, p_contacto: d.contacto,
       p_correo: d.correo, p_telefono: d.telefono || null, p_descripcion: d.descripcion,
-      p_categorias: fd.getAll('categorias').map(c => catId[c]), p_comunas: fd.getAll('comunas').map(c => COMUNA_ID[c]) });
+      p_categorias: fd.getAll('categorias').map(c => catId[c]), p_comunas: fd.getAll('comunas').map(c => COMUNA_ID[c]),
+      p_servicio_detalle: d.servicioDetalle });
     const documentosFallidos = [];
     for (const [tipo, campo] of DOCUMENTOS) {
       const archivo = fd.get(campo);

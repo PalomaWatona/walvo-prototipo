@@ -38,7 +38,7 @@ Cómo correrlo y probarlo:
 
 - Servir la carpeta: `npx http-server . -p 8080`.
 - `node --test`: reglas, Edge Functions, mapa y que los archivos calcen entre sí (93 pruebas al 14 de diciembre).
-- `tests/sql/correr.sh`: aplica todas las migraciones y el seed en un Postgres local temporal (15 o más nuevo) y corre `seguridad.sql`, `cargo_y_referidos.sql`, `urgencias.sql`, `mapa.sql`, `bencina.sql` y `permisos.sql`.
+- `tests/sql/correr.sh`: aplica todas las migraciones y el seed en un Postgres local temporal (15 o más nuevo) y corre `seguridad.sql`, `cargo_y_referidos.sql`, `urgencias.sql`, `mapa.sql`, `bencina.sql`, `permisos.sql` y `postulacion.sql`.
 - Si cambias `js/data.js`, regenera el seed con `node scripts/generar-seed.mjs`.
 - Al cambiar `js/` o `css/`, sube la versión de los archivos en `index.html` para que el navegador no use los viejos.
 

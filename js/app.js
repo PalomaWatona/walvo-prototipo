@@ -1,7 +1,7 @@
 // Walvo · prototipo web (HTML, CSS y JavaScript, sin paso de compilación).
 // Los datos vienen de js/datos.js: Supabase si hay configuración, o el navegador (localStorage) si no.
 
-const { COMISION, RETENCION, DIAS_GARANTIA, HORAS_PARA_ACEPTAR } = REGLAS;
+const { COMISION, RETENCION, DIAS_GARANTIA, HORAS_PARA_ACEPTAR, DETALLE_SERVICIO, faltaEnPostulacion } = REGLAS;
 const FLUJO = ['Pagado', 'Aceptado', 'En curso', 'Confirmado', 'Garantía vigente', 'Cerrado'];
 
 /* ---------- utilidades ---------- */
@@ -819,12 +819,14 @@ function formularioPostulacion() {
         <label class="field"><span>Teléfono (opcional)</span><input name="telefono" type="tel" maxlength="20" autocomplete="tel" placeholder="+56 9 1234 5678"></label>
       </div>
       <p class="muted small" style="margin:-4px 0 14px">Si te aprobamos, este correo será tu usuario para entrar como prestador.</p>
-      <fieldset style="border:0;padding:0;margin:0 0 16px"><legend class="field-label">Qué servicios ofreces</legend>
-        <p class="muted small" style="margin:0 0 8px">Solo podrás publicar servicios en las categorías que marques aquí y que Walvo apruebe.</p>
+      <fieldset style="border:0;padding:0;margin:0 0 16px"><legend class="field-label">Tipo de servicio que vas a prestar</legend>
+        <p class="muted small" style="margin:0 0 8px">Marca al menos una categoría. Solo podrás publicar servicios en las categorías que marques aquí y que Walvo apruebe.</p>
         <div class="check-grid">${CATEGORIAS.map(c => `<label class="check"><input type="checkbox" name="categorias" value="${c.id}"> ${ico(c.id)} ${c.nombre}</label>`).join('')}</div></fieldset>
       <fieldset style="border:0;padding:0;margin:0 0 16px"><legend class="field-label">Dónde atiendes</legend>
         <div class="check-grid">${COMUNAS.map(c => `<label class="check"><input type="checkbox" name="comunas" value="${c}"> ${c}</label>`).join('')}</div></fieldset>
-      <label class="field"><span>Tu experiencia y tus servicios</span><textarea name="descripcion" required placeholder="Por ejemplo: técnico en climatización certificado, 8 años de experiencia"></textarea></label>
+      <label class="field"><span>Detalla el servicio que vas a prestar</span><textarea name="servicio_detalle" required minlength="${DETALLE_SERVICIO.min}" maxlength="${DETALLE_SERVICIO.max}"
+        placeholder="Por ejemplo: instalación y mantención de aire acondicionado split, carga de gas y limpieza de equipos"></textarea></label>
+      <label class="field"><span>Tu experiencia</span><textarea name="descripcion" required maxlength="2000" placeholder="Por ejemplo: técnico en climatización certificado, 8 años de experiencia"></textarea></label>
       <h3 style="margin-top:8px">Documentos para verificar tu identidad</h3>
       <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 12px">
         <label class="field"><span>Cédula por ambos lados</span><input type="file" name="doc_cedula" accept="image/*,.pdf"></label>
@@ -1053,7 +1055,9 @@ function vistaAdmin(tab) {
         <span class="badge ${p.estado === 'Aprobado' ? 'ok' : p.estado === 'Rechazado' ? 'bad' : 'warn'}">${p.estado}</span></div>
         <div class="meta"><span>RUT ${esc(p.rut)}</span><span>${ico('pin')} ${p.comunas.join(', ') || 'Sin comunas'}</span><span>${ico('cal')} ${fMomento(p.fecha)}</span></div>
         ${p.correo ? `<div class="meta"><span>${ico('user')} ${esc(p.contacto || '')}</span><span>${esc(p.correo)}</span>${p.telefono ? `<span>${esc(p.telefono)}</span>` : ''}</div>` : ''}
-        <p class="small" style="margin:8px 0">${p.categorias.map(c => categoria(c)?.nombre).filter(Boolean).join(', ') || 'Sin categoría'}. ${esc(p.descripcion)}</p>
+        <p class="small" style="margin:8px 0 4px"><strong>Tipo de servicio:</strong> ${p.categorias.map(c => categoria(c)?.nombre).filter(Boolean).join(', ') || 'Sin categoría'}.
+          ${p.servicioDetalle ? esc(p.servicioDetalle) : '<span class="muted">No detalló el servicio (postuló antes de que se pidiera).</span>'}</p>
+        ${p.descripcion ? `<p class="small" style="margin:0 0 8px"><strong>Experiencia:</strong> ${esc(p.descripcion)}</p>` : ''}
         ${p.motivo ? `<p class="small muted" style="margin:0 0 8px">Motivo del rechazo: ${esc(p.motivo)}</p>` : ''}
         <div class="tags">${p.documentos.length ? p.documentos.map(d => typeof d === 'string' ? `<span class="badge">${ico('check')} ${esc(d)}</span>`
           : d.ruta ? `<button class="badge" data-action="ver-doc" data-ruta="${esc(d.ruta)}" data-bucket="${esc(d.bucket || 'documentos')}">${ico('check')} ${esc(d.nombre)}, ver</button>`
@@ -1475,9 +1479,12 @@ const FORMULARIOS = {
   },
   async reclamar(f, d, r) { await Datos.reclamar(r, d.motivo, d.texto); toast('Reclamo enviado. La garantía queda retenida mientras lo revisamos.'); },
   async postular(f, d) {
+    const fd = new FormData(f);
+    const falta = faltaEnPostulacion({ categorias: fd.getAll('categorias'), comunas: fd.getAll('comunas'), servicioDetalle: d.servicio_detalle });
+    if (falta) { toast(falta, true); return NADA; }
     vistaOfrecer.resultado = await Datos.enviarPostulacion(f, {
       tipo: d.tipo, nombre: d.nombre.trim(), rut: d.rut.trim(), contacto: d.contacto.trim(), correo: d.correo.trim(),
-      telefono: (d.telefono || '').trim(), descripcion: d.descripcion.trim() });
+      telefono: (d.telefono || '').trim(), descripcion: d.descripcion.trim(), servicioDetalle: d.servicio_detalle.trim() });
     await Datos.recargar();
     ir('#/ofrecer?ok=1');
     return NADA;

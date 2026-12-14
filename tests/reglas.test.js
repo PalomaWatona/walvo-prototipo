@@ -443,3 +443,29 @@ test('la edición del servicio escribe solo columnas que la API deja escribir y 
   const permitidas = ['categoria_id', 'nombre', 'incluye', 'precio_clp', 'unidad', 'duracion_min', 'activo', 'urgencia'];
   assert.ok(update.every(c => permitidas.includes(c)));
 });
+
+test('postulación: pide al menos una categoría, el detalle del servicio y una comuna', () => {
+  const ok = { categorias: ['hogar'], comunas: ['Rancagua'], servicioDetalle: 'Gasfitería: cambio de llaves y destape de cañerías' };
+  assert.equal(R.faltaEnPostulacion(ok), null);
+  for (const [cambio, error] of [
+    [{ categorias: [] }, /categoría/], [{ categorias: undefined }, /categoría/],
+    [{ servicioDetalle: '' }, /Detalla el servicio/], [{ servicioDetalle: '   Gasfiter   ' }, /al menos 10/],
+    [{ servicioDetalle: undefined }, /Detalla el servicio/], [{ servicioDetalle: 'x'.repeat(501) }, /500/],
+    [{ comunas: [] }, /comuna/],
+  ]) assert.match(R.faltaEnPostulacion({ ...ok, ...cambio }) || '', error, JSON.stringify(cambio));
+  assert.equal(R.faltaEnPostulacion({ ...ok, servicioDetalle: '  ' + 'x'.repeat(10) + '  ' }), null);
+});
+
+test('postulación: el formulario, la capa de datos y la base piden el mismo detalle del servicio', () => {
+  const app = fs.readFileSync(path.join(__dirname, '../js/app.js'), 'utf8');
+  const datos = fs.readFileSync(path.join(__dirname, '../js/datos.js'), 'utf8');
+  const sql = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261214090000_detalle_del_servicio_en_postulacion.sql'), 'utf8');
+  const form = app.slice(app.indexOf('function formularioPostulacion'), app.indexOf('</form>', app.indexOf('function formularioPostulacion')));
+  assert.match(form, /<textarea name="servicio_detalle" required minlength="\$\{DETALLE_SERVICIO\.min\}" maxlength="\$\{DETALLE_SERVICIO\.max\}"/);
+  assert.match(app.slice(app.indexOf('async postular(')), /^[^]*?faltaEnPostulacion\(/);
+  assert.match(datos, /p_servicio_detalle: d\.servicioDetalle/);
+  assert.match(datos, /servicioDetalle: p\.servicio_detalle/);
+  assert.match(sql, new RegExp(`char_length\\(v_detalle\\) < ${R.DETALLE_SERVICIO.min}\\b`));
+  assert.match(sql, new RegExp(`char_length\\(v_detalle\\) > ${R.DETALLE_SERVICIO.max}\\b`));
+  assert.match(sql, new RegExp(`servicio_detalle text check \\(char_length\\(servicio_detalle\\) <= ${R.DETALLE_SERVICIO.max}\\)`));
+});

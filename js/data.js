@@ -218,9 +218,11 @@ function reservasSeed() {
 function postulacionesSeed() {
   return [
     { id: 'PO-1', tipo: 'empresa', nombre: 'Lavados Express SpA', rut: '77.246.810-2', categorias: ['auto'], comunas: ['Rancagua', 'Machalí'],
+      servicioDetalle: 'Lavado exterior e interior de autos y camionetas en el domicilio del cliente, con aspirado y encerado.',
       descripcion: 'Lavado de autos a domicilio, 4 técnicos.', documentos: ['Cédula del representante', 'Selfie', 'Antecedentes', 'RUT de la empresa', 'Inicio de actividades'],
       fecha: momentoHace(1), estado: 'Pendiente' },
     { id: 'PO-2', tipo: 'independiente', nombre: 'Rocío Castillo', rut: '19.135.792-4', categorias: ['belleza'], comunas: ['Providencia', 'Las Condes'],
+      servicioDetalle: 'Maquillaje social y de novias, y peinados para matrimonios y eventos.',
       descripcion: 'Maquillaje y peinado para eventos.', documentos: ['Cédula (ambos lados)', 'Selfie', 'Antecedentes'],
       fecha: momentoHace(2), estado: 'Pendiente' },
   ];
