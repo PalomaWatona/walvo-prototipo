@@ -115,11 +115,13 @@ En estos términos, "Walvo", "nosotros" y "la plataforma" se refieren a esa soci
 
 7.1. Cada servicio indica qué incluye, su categoría, su precio en pesos chilenos, su unidad de cobro (por servicio, por bloque de horas, según tamaño, por clase, por unidad o por persona) y, cuando corresponde, su duración.
 
-7.2. El precio publicado es el precio total que paga el cliente e incluye todos los impuestos que correspondan (artículo 30 de la Ley 19.496). Walvo no agrega cargos que no se muestren antes del pago.
+7.2. El precio publicado incluye todos los impuestos que correspondan. A ese precio se suma el cargo de servicio de Walvo (sección 7.5). La publicación de cada servicio y la pantalla de pago muestran el precio, el cargo de servicio y el total antes de pagar (artículo 30 de la Ley 19.496). Walvo no agrega cargos que no se muestren antes del pago. **[VER ANEXO B, PUNTO 15]**
 
 7.3. El precio queda fijo al momento de contratar. Un cambio posterior en la publicación no afecta las solicitudes ya pagadas.
 
 7.4. Cada servicio tiene un calendario con los días y horarios en que el prestador atiende. Un servicio sin horarios disponibles no se puede contratar.
+
+7.5. **Cargo de servicio.** Por cada servicio que contrata, el cliente paga a Walvo un cargo de servicio fijo de **$790**, aparte del precio del servicio. El cargo es de Walvo y no se descuenta de lo que recibe el prestador. Walvo devuelve el cargo junto con el precio cuando devuelve todo lo pagado (secciones 9.4, 10.1, 10.2 y 11.5). En una cancelación con menos de 24 horas de anticipación, el cargo no se devuelve. Walvo puede cambiar el monto del cargo para los servicios que se contraten después del cambio, y lo muestra siempre antes del pago.
 
 ## 8. Cómo se contrata un servicio
 
@@ -133,13 +135,13 @@ En estos términos, "Walvo", "nosotros" y "la plataforma" se refieren a esa soci
 
 ## 9. Pago y custodia del dinero
 
-9.1. **Medio de pago.** El cliente paga los servicios solo con su saldo disponible en Walvo. Walvo no recibe el pago de un servicio con tarjeta de crédito ni con tarjeta de débito. El saldo debe alcanzar para el precio total; si no alcanza, el cliente lo recarga antes por transferencia o con Webpay (sección 16.4).
+9.1. **Medio de pago.** El cliente paga los servicios solo con su saldo disponible en Walvo. Walvo no recibe el pago de un servicio con tarjeta de crédito ni con tarjeta de débito. El saldo debe alcanzar para el total, que es el precio más el cargo de servicio (sección 7.5); si no alcanza, el cliente lo recarga antes por transferencia o con Webpay (sección 16.4).
 
 9.2. **Custodia.** El pago queda en custodia de Walvo. No se le paga al prestador hasta que el servicio se confirme con el código del cliente.
 
 9.3. **Código de confirmación.** Al terminar el servicio, el cliente entrega su código de 4 dígitos al prestador, y este lo ingresa en la plataforma. Entregar el código significa que el servicio se realizó. El cliente no debe entregarlo si el servicio no se hizo. Después de 5 intentos fallidos, el código se bloquea y Walvo revisa el caso.
 
-9.4. **Si nadie acepta.** Si el prestador no acepta la solicitud dentro de 24 horas, o la rechaza, Walvo devuelve el pago completo al cliente.
+9.4. **Si nadie acepta.** Si el prestador no acepta la solicitud dentro de 24 horas, o la rechaza, Walvo devuelve el pago completo al cliente, incluido el cargo de servicio.
 
 ## 10. Cancelaciones, rechazos y derecho a retracto
 
@@ -147,9 +149,9 @@ En estos términos, "Walvo", "nosotros" y "la plataforma" se refieren a esa soci
 
 | Momento de la cancelación | Lo que se devuelve al cliente | Lo que recibe el prestador |
 | --- | --- | --- |
-| Antes de que el prestador acepte | Todo lo pagado | Nada |
-| Ya aceptado, con 24 horas o más de anticipación | Todo lo pagado | Nada |
-| Ya aceptado, con menos de 24 horas de anticipación | La mitad del precio | La otra mitad, descontada la comisión de Walvo |
+| Antes de que el prestador acepte | Todo lo pagado, incluido el cargo de servicio | Nada |
+| Ya aceptado, con 24 horas o más de anticipación | Todo lo pagado, incluido el cargo de servicio | Nada |
+| Ya aceptado, con menos de 24 horas de anticipación | La mitad del precio; el cargo de servicio no se devuelve | La otra mitad, descontada la comisión de Walvo |
 | Después de la hora de inicio del servicio | No se puede cancelar desde la plataforma; si hubo un problema, el cliente puede escribir a Walvo | Según la revisión del caso |
 
 10.2. **Cancelación o rechazo del prestador.** Si el prestador rechaza la solicitud o no la acepta a tiempo, el cliente recibe la devolución completa. Si el prestador ya aceptó y no se presenta o cancela, Walvo devuelve todo lo pagado al cliente, sin perjuicio de los demás derechos del cliente según la ley.
@@ -287,7 +289,7 @@ La Garantía Walvo es un beneficio adicional y no reemplaza ni limita los derech
 
 ## 16. Saldo disponible en Walvo
 
-16.1. El saldo disponible se forma con las recargas que hace el propio usuario (sección 16.4) y con los montos que Walvo le abona según estos términos, como el abono de la Garantía Walvo (sección 11.5) o una devolución de un pago hecho con saldo (sección 10.4).
+16.1. El saldo disponible se forma con las recargas que hace el propio usuario (sección 16.4) y con los montos que Walvo le abona según estos términos, como el abono de la Garantía Walvo (sección 11.5), una devolución de un pago hecho con saldo (sección 10.4) o un bono del programa Invita y gana (sección 16.5).
 
 16.2. El saldo es el medio de pago de los servicios en Walvo ("dinero en cuenta"), según la sección 9.1. **[DEFINIR SI EL SALDO SE PUEDE RETIRAR A UNA CUENTA BANCARIA, SU PLAZO Y SI VENCE. VER ANEXO B, PUNTOS 1, 2 Y 14]**
 
@@ -298,6 +300,22 @@ La Garantía Walvo es un beneficio adicional y no reemplaza ni limita los derech
 a) **Transferencia bancaria** a la cuenta de Walvo **[BANCO, TIPO Y NÚMERO DE CUENTA, TITULAR Y RUT]**. El usuario avisa en la plataforma el monto y el nombre del titular de la cuenta desde la que transfiere. Walvo abona el saldo cuando confirma que el dinero llegó, dentro de **[PLAZO]** días hábiles. Si la transferencia no llega o no coincide con lo avisado, la recarga se rechaza y no se abona nada.
 
 b) **Webpay Plus de Transbank**, con tarjeta de débito, crédito o prepago. El saldo se abona cuando Transbank aprueba el pago. Si el pago se anula, se rechaza o se acaba el tiempo para pagar, no se abona nada.
+
+16.5. **Programa Invita y gana.** Cada cliente tiene un código de invitación de 6 letras y números, que ve en "Mi saldo".
+
+a) Una persona puede usar el código de otra al crear su cuenta, o dentro de los 7 días siguientes si todavía no ha contratado ningún servicio. Cada persona puede usar un solo código, y nadie puede usar el suyo.
+
+b) Cuando termina el primer servicio que contrata la persona invitada, Walvo abona **$3.000** de saldo a quien invitó y **$3.000** a la persona invitada. El servicio tiene que pagarse con saldo, costar **$10.000** o más y contratarse dentro de los **60 días** siguientes a la invitación. Se considera terminado cuando vence su garantía o cuando se resuelve un reclamo sin devolver todo lo pagado. Si se devuelve todo lo pagado, no hay bono.
+
+c) No hay bono si ese servicio lo hace la persona que invitó, como prestador o técnico, o una empresa de la que es parte.
+
+d) Quien invita recibe como máximo **10 bonos** en 30 días. Pasado ese tope, la persona invitada igual recibe su bono.
+
+e) Los bonos solo sirven para pagar servicios en Walvo, no se pueden retirar ni transferir y no se cambian por dinero.
+
+f) Walvo puede anular un bono, y descontarlo del saldo si todavía no se usó, cuando detecte cuentas falsas, cuentas repetidas de una misma persona o cualquier otro uso del programa para obtener bonos de forma indebida. **[VER ANEXO B, PUNTO 16]**
+
+g) Walvo puede cambiar los montos o las condiciones del programa, o terminarlo, avisándolo en la plataforma. Los cambios no afectan los bonos ya abonados ni las invitaciones cuyo primer servicio ya se contrató.
 
 ## 17. Responsabilidad
 
@@ -381,7 +399,8 @@ La marca Walvo, el diseño del sitio y su software pertenecen a **[RAZÓN SOCIAL
 | Ley 19.496 | 17 A | Informar cómo terminar el contrato, sin condiciones más gravosas que las de su celebración (agregado por la Ley 21.398) | 5.4 |
 | Ley 19.496 | 23 | Infracción por negligencia que cause menoscabo por fallas del servicio | 11.8 |
 | Ley 19.496 | 28 B | Comunicaciones promocionales con forma de suspenderlas | 19 |
-| Ley 19.496 | 30 | Precio total visible, con impuestos, antes de contratar | 7.2 |
+| Ley 19.496 | 30 | Precio total visible, con impuestos, antes de contratar | 7.2, 7.5 |
+| Ley 19.496 | 35 | Promociones: informar sus bases, condiciones y plazo | 16.5 |
 | Ley 19.496 | 41 | Servicio deficiente: reclamo dentro de 30 días hábiles; nueva prestación sin costo o devolución, más indemnización | 6.4, 11.8 |
 | Ley 19.496 | 43 | El intermediario responde directamente ante el consumidor y puede repetir contra el prestador | 4.2, 11.8, 12.4 |
 | Ley 21.398 (Ley Pro Consumidor, 2021) | — | Modificó, entre otros, los artículos 3 bis, 16, 17 y 21, y agregó los artículos 2 ter y 16 C de la Ley 19.496 | Varias |
@@ -406,6 +425,8 @@ Fuentes consultadas el 13 de diciembre de 2026: texto refundido de la Ley 19.496
 12. **Proveedores de datos:** confirmar la lista de empresas que tratan datos por cuenta de Walvo y en qué países (18.4).
 13. **Datos de la empresa:** razón social, RUT, domicilio, representante legal, teléfono, sitio web y pasarela de pago.
 14. **Recargas y Ley 20.950.** Con las recargas (sección 16.4), los usuarios entregan dinero a Walvo por adelantado para pagar después, lo que acerca más el saldo a un medio de pago con provisión de fondos (punto 2). Desde que el saldo es el único medio para pagar los servicios (sección 9.1), todo el dinero de los clientes pasa por él, así que esta revisión pesa más. Antes de recibir recargas reales, un abogado debería confirmar si Walvo necesita registrarse o autorizarse ante la Comisión para el Mercado Financiero, o si conviene que el saldo lo administre una entidad autorizada. También faltan los datos de la cuenta bancaria de Walvo, el plazo para confirmar transferencias y el contrato de comercio con Transbank.
+15. **Cargo de servicio y precio total.** Con el cargo de servicio (sección 7.5), el precio publicado de cada servicio ya no es todo lo que paga el cliente. La plataforma muestra el cargo y el total en la publicación y en la pantalla de pago, pero conviene que un abogado confirme que esto cumple el artículo 30 de la Ley 19.496 y las normas sobre información de precios, o si el total debería mostrarse también en los listados de servicios.
+16. **Programa Invita y gana.** Revisar si los bonos (sección 16.5) se consideran una promoción según el artículo 35 de la Ley 19.496, que exige informar sus bases, condiciones y plazo, y si las bases deben publicarse aparte. También revisar si descontar un bono ya abonado, cuando se detecta abuso (letra f), necesita un procedimiento con aviso y opción de responder, como el de la sección 15.3, y cómo tratar los bonos en la contabilidad y los impuestos de Walvo.
 
 ## Anexo C. Códigos internos de los motivos de garantía
 

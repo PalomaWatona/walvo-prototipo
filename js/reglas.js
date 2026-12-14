@@ -14,6 +14,10 @@ const REGLAS = (() => {
   const PAGO_CON_SALDO = 'Dinero en cuenta';  // único medio de pago de un servicio: descuenta el saldo (contratar() en 20261213210000_pago_solo_con_saldo.sql)
   // Mismo texto que contratar() cuando llega otro medio de pago.
   const ERROR_SOLO_SALDO = 'Los servicios se pagan solo con tu saldo en Walvo. Recarga tu saldo por transferencia o con Webpay.';
+  // Cargo de servicio que paga el cliente por pedido y programa de referidos. Son los valores por defecto (modo local);
+  // con Supabase manda la tabla configuracion (migración 20261214020100_cargo_de_servicio_y_referidos.sql).
+  const CARGO_SERVICIO = 790;
+  const REFERIDOS = { bonoReferente: 3000, bonoReferido: 3000, pedidoMinimo: 10000, maxMes: 10, diasVigencia: 60, diasParaIngresar: 7 };
   const HORAS_PARA_ACEPTAR = 24;
   const OCULTO = '[dato de contacto oculto]';
 
@@ -174,6 +178,12 @@ const REGLAS = (() => {
   // Cuánto vuelve al saldo del cliente al cancelar algo pagado con saldo: el pago menos el cargo por cancelar tarde.
   const devolucionAlCancelar = (monto, cargo) => Math.max(0, monto - cargo);
 
+  // Lo que se descuenta del saldo al contratar: el precio más el cargo de servicio.
+  const totalAPagar = (precio, cargoServicio = CARGO_SERVICIO) => precio + Math.max(0, cargoServicio || 0);
+  // Código de invitación: 6 letras y números, sin 0, O, 1 ni I. Se acepta con espacios, guiones o en minúsculas.
+  const normalizarCodigo = c => String(c ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const codigoInvitacionValido = c => /^[A-HJ-NP-Z2-9]{6}$/.test(normalizarCodigo(c));
+
   const motivosDe = categoria => MOTIVOS_GARANTIA[categoria] || [];
   const textoMotivo = codigo => Object.values(MOTIVOS_GARANTIA).flat().find(m => m.codigo === codigo)?.texto || null;
 
@@ -183,7 +193,8 @@ const REGLAS = (() => {
     minutos, hhmm, unirRangos, restarRango, horasDeInicio, cargoCancelacion,
     MOTIVOS_GARANTIA, motivosDe, textoMotivo,
     RECARGA_MIN, RECARGA_MAX, RECARGAS_PENDIENTES_MAX, PAGO_CON_SALDO, ERROR_SOLO_SALDO,
-    saldoAlcanza, errorSaldo, recargaValida, devolucionAlCancelar };
+    saldoAlcanza, errorSaldo, recargaValida, devolucionAlCancelar,
+    CARGO_SERVICIO, REFERIDOS, totalAPagar, normalizarCodigo, codigoInvitacionValido };
 })();
 
 if (typeof module !== 'undefined') module.exports = REGLAS;
