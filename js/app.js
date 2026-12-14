@@ -560,7 +560,19 @@ function accionesPrestador(r) {
   return '';
 }
 
+// Intentos del código de confirmación: con INTENTOS_CODIGO errores el prestador ya no puede confirmar.
+const codigoBloqueado = r => r.estado === 'En curso' && (r.intentosCodigo || 0) >= REGLAS.INTENTOS_CODIGO;
+
 function accionesAdmin(r) {
+  if (r.estado === 'En curso' && r.intentosCodigo > 0) {
+    const n = r.intentosCodigo, bloqueado = codigoBloqueado(r);
+    return `<div class="card"><h2>Código de confirmación</h2>
+      <div class="note ${bloqueado ? 'bad' : 'warn'}" style="margin-bottom:14px">${bloqueado
+        ? `El prestador ingresó ${n} códigos equivocados y ya no puede confirmar este servicio.`
+        : `El prestador lleva ${n} código${n === 1 ? '' : 's'} equivocado${n === 1 ? '' : 's'} de ${REGLAS.INTENTOS_CODIGO}.`}
+      Antes de reiniciar, confirma con el cliente que el trabajo está terminado. El código no cambia: el cliente lo sigue viendo en su pedido.</div>
+      <button class="btn ${bloqueado ? 'primary' : ''}" data-action="reiniciar-codigo" data-id="${r.id}">Reiniciar los intentos del código</button></div>`;
+  }
   if (r.estado !== 'En disputa') return '';
   return `<div class="card"><h2>Resolver reclamo</h2><div class="note warn" style="margin-bottom:14px">${textoReclamo(r)}</div>
     <div class="btn-row" style="flex-direction:column;align-items:stretch">
@@ -865,6 +877,9 @@ function vistaAdmin(tab) {
       <div class="kpi"><div class="v">${R.filter(r => r.estado === 'En disputa').length}</div><div class="l">Reclamos abiertos</div></div>
       <div class="kpi"><div class="v">${marcados}</div><div class="l">Datos de contacto bloqueados</div></div>
       <div class="kpi"><div class="v">${S.postulaciones.filter(p => p.estado === 'Pendiente').length}</div><div class="l">Postulaciones por revisar</div></div></div>
+      ${R.some(codigoBloqueado) ? `<div class="card" style="margin-bottom:16px"><h3>Códigos bloqueados</h3>
+        <p class="muted small">El prestador ingresó ${REGLAS.INTENTOS_CODIGO} códigos equivocados y no puede cobrar. Ábrelos para reiniciar los intentos.</p>
+        <div class="btn-row">${R.filter(codigoBloqueado).map(r => `<a class="btn sm" href="#/reserva/${r.id}">Pedido ${esc(r.numero)}</a>`).join('')}</div></div>` : ''}
       <div class="card table-wrap"><h2>Todos los servicios</h2><table class="data"><thead><tr><th>Pedido</th><th>Servicio</th><th>Cliente</th><th>Prestador</th><th>Estado</th><th class="r">Monto</th></tr></thead><tbody>
       ${[...R].sort((a, b) => numeroPedido(b) - numeroPedido(a)).map(r => `<tr><td><a href="#/reserva/${r.id}">${esc(r.numero)}</a></td><td>${esc(servicio(r.servicioId).nombre)}</td><td>${esc(r.clienteNombre)}</td><td>${esc(prestador(r.prestadorId).nombre)}</td><td>${badgeEstado(r.estado)}</td><td class="r">${fmt(r.monto)}</td></tr>`).join('')}
       </tbody></table></div>
@@ -1145,6 +1160,11 @@ const ACCIONES = {
   async rechazar(el, r) { await Datos.rechazar(r); toast('Solicitud rechazada. Le devolvimos el pago al cliente.'); },
   async iniciar(el, r) { await Datos.llegada(r); toast('Llegada marcada'); },
   async resolver(el, r) { await Datos.resolver(r, el.dataset.res); toast('Reclamo resuelto'); },
+  async 'reiniciar-codigo'(el, r) {
+    if (!confirm(`¿Darle al prestador ${REGLAS.INTENTOS_CODIGO} intentos nuevos con el mismo código del pedido ${r.numero}?`)) return NADA;
+    await Datos.reiniciarIntentos(r);
+    toast(`Listo. El prestador tiene de nuevo ${REGLAS.INTENTOS_CODIGO} intentos.`);
+  },
   async verificar(el) {
     const ok = el.dataset.ok === '1';
     const nombre = await Datos.verificar(el.dataset.id, ok);

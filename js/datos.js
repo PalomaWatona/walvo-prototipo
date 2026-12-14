@@ -264,7 +264,18 @@ const Local = {
     setEstado(r, 'Cancelado', `Cancelación con menos de 24 horas de anticipación: se devolvieron ${clp.format(vuelve)} ${aQuien(r, vuelve, `Devolución del pedido ${r.numero}: cancelado con cargo`)} y se cobró ${clp.format(cargo)} por cancelación tardía.`);
   },
   async llegada(r) { setEstado(r, 'En curso'); },
-  async confirmarCodigo(r, codigo) { if (codigo !== r.codigo) return false; confirmarLocal(r); return true; },
+  async confirmarCodigo(r, codigo) {
+    if ((r.intentosCodigo || 0) >= REGLAS.INTENTOS_CODIGO) throw new Error('Demasiados intentos. Walvo revisará este servicio');
+    if (codigo !== r.codigo) { r.intentosCodigo = (r.intentosCodigo || 0) + 1; return false; }
+    confirmarLocal(r); return true;
+  },
+  async reiniciarIntentos(r) {
+    if (r.estado !== 'En curso') throw new Error('El servicio no está en curso');
+    if (!r.intentosCodigo) throw new Error('Este servicio no tiene intentos fallidos');
+    r.historial.push({ estado: r.estado, fecha: new Date().toISOString(),
+      nota: `Un administrador de Walvo reinició los intentos del código de confirmación (había ${r.intentosCodigo} fallidos).` });
+    r.intentosCodigo = 0;
+  },
   async reclamar(r, motivo, texto) {
     if (!REGLAS.motivosDe(SERVICIOS.find(x => x.id === r.servicioId)?.cat).some(m => m.codigo === motivo)) throw new Error('Elige el motivo del reclamo de la lista');
     r.reclamo = { motivo, texto, fecha: new Date().toISOString() };
@@ -478,7 +489,7 @@ const Nube = {
 
     const [sols, nombres, equipo, docs] = await Promise.all([
       this.q(sb.from('solicitudes').select(`id, numero, cliente_id, servicio_id, prestador_id, tecnico_id, comuna_id, direccion,
-        indicaciones, inicio_programado, estado, precio_clp, acepta_antes_de, creado_en, cargo_cancelacion_clp,
+        indicaciones, inicio_programado, estado, precio_clp, intentos_codigo, acepta_antes_de, creado_en, cargo_cancelacion_clp,
         pagos (medio, proveedor, estado, comision_clp, retencion_clp),
         garantias (vence_en, estado, resolucion, monto_retenido),
         solicitud_eventos (n, a_estado, nota, creado_en),
@@ -571,7 +582,7 @@ const Nube = {
       reclamo: reclamo ? { motivo: reclamo.motivo_garantia, texto: reclamo.motivo, fecha: reclamo.creado_en } : null,
       resolucion: reclamo?.resolucion || gar?.resolucion || null,
       reembolso: gar?.estado === 'ejecutada' && s.estado === 'cerrado' ? gar.monto_retenido : null,
-      cargoCancelacion: s.cargo_cancelacion_clp,
+      cargoCancelacion: s.cargo_cancelacion_clp, intentosCodigo: s.intentos_codigo,
     };
   },
 
@@ -584,6 +595,7 @@ const Nube = {
   cancelar(r) { return this.rpc('cancelar_solicitud', { p_id: r.id }); },
   llegada(r) { return this.rpc('marcar_llegada', { p_id: r.id }); },
   confirmarCodigo(r, codigo) { return this.rpc('confirmar_codigo', { p_id: r.id, p_codigo: codigo }); },
+  reiniciarIntentos(r) { return this.rpc('reiniciar_intentos_codigo', { p_id: r.id }); },
   reclamar(r, motivo, texto) { return this.rpc('reclamar_garantia', { p_id: r.id, p_motivo: motivo, p_texto: texto }); },
   resolver(r, res) { return this.rpc('resolver_reclamo', { p_id: r.id, p_resultado: res }); },
   mensaje(r, texto) { return this.rpc('enviar_mensaje', { p_id: r.id, p_texto: texto }); },

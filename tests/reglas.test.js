@@ -122,6 +122,13 @@ test('la garantía dura 7 días en el prototipo, en la base y en los términos',
   assert.match(doc, new RegExp(`durante \\*\\*${R.DIAS_GARANTIA} días\\*\\*`));
 });
 
+test('el código de confirmación admite los mismos intentos en el prototipo y en la base', () => {
+  assert.equal(R.INTENTOS_CODIGO, 5);
+  const sql = fs.readFileSync(MIGRACION_SALDO, 'utf8');
+  const confirmar = sql.slice(sql.indexOf('function confirmar_codigo'));
+  assert.match(confirmar.slice(0, confirmar.indexOf('$$;')), new RegExp(`intentos_codigo >= ${R.INTENTOS_CODIGO} then`));
+});
+
 test('los límites de recarga son los mismos que en la base', () => {
   const sql = fs.readFileSync(MIGRACION_SALDO, 'utf8');
   assert.match(sql, new RegExp(`monto_clp between ${R.RECARGA_MIN} and ${R.RECARGA_MAX}`));
