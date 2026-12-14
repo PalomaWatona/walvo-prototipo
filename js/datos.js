@@ -106,7 +106,7 @@ function setEstado(r, estado, nota) {
 function estadoInicialLocal() {
   const reservas = reservasSeed();
   return { rol: 'cliente', reservas, postulaciones: postulacionesSeed(), resenas: RESENAS_SEED.slice(), seq: 1013,
-    serviciosNuevos: [], pausados: [], horarios: horariosSeed(reservas), ...saldoSeed() };
+    serviciosNuevos: [], pausados: [], horarios: horariosSeed(reservas), puntosPartida: puntosPartidaSeed(), ...saldoSeed() };
 }
 // Saldo de ejemplo: Camila recargó $30.000 por transferencia hace 3 días.
 function saldoSeed() {
@@ -202,6 +202,20 @@ function armarBilleteraLocal() {
   for (const r of S.reservas) r.pagoConSaldo = pagadoConSaldoLocal(r);
 }
 
+// Columnas de solicitudes que lee la app. extra: las del mapa (migración 20261214050000), si la base ya las tiene.
+// Valores del estimado del viaje cuando no hay base o no se pudieron leer: los de reglas.js, sin precio del día.
+const viajePorDefecto = () => ({ rendimientoKmL: REGLAS.VIAJE.rendimientoKmL, factorVial: REGLAS.VIAJE.factorVial, precios: {},
+  respaldo: { precio: REGLAS.VIAJE.precioLitroClp, fuente: REGLAS.VIAJE.fuentePrecio } });
+const COLUMNAS_SOLICITUD = extra => `id, numero, cliente_id, servicio_id, prestador_id, tecnico_id, comuna_id, direccion, ${extra}
+        indicaciones, inicio_programado, estado, precio_clp, intentos_codigo, acepta_antes_de, creado_en, cargo_cancelacion_clp,
+        pagos (medio, proveedor, estado, comision_clp, retencion_clp, cargo_servicio_clp),
+        garantias (vence_en, estado, resolucion, monto_retenido),
+        solicitud_eventos (n, a_estado, nota, creado_en),
+        mensajes (n, emisor_id, texto, contiene_contacto, creado_en),
+        reportes (tipo, motivo, motivo_garantia, resolucion, creado_en),
+        resenas (solicitud_id),
+        codigos_confirmacion (codigo)`;
+
 const Local = {
   async iniciar() {
     try {
@@ -210,6 +224,11 @@ const Local = {
     } catch (e) { S = estadoInicialLocal(); }
     S.horarios ??= horariosSeed(S.reservas);   // datos guardados antes de que existiera el calendario
     if (!S.movimientos || !S.recargas) Object.assign(S, saldoSeed());   // datos guardados antes de que existiera el saldo
+    if (!S.puntosPartida) {   // datos guardados antes de que existiera el mapa
+      S.puntosPartida = puntosPartidaSeed();
+      const ejemplo = Object.fromEntries(reservasSeed().map(r => [r.id, r]));
+      for (const r of S.reservas) if (r.lat === undefined && ejemplo[r.id]) Object.assign(r, { lat: ejemplo[r.id].lat, lng: ejemplo[r.id].lng });
+    }
     Object.assign(SESION, { modo: 'local', usuario: { id: CLIENTE_ACTUAL.id, nombre: CLIENTE_ACTUAL.nombre }, esAdmin: true,
       prestadorId: PRESTADOR_ACTUAL, accesoPrestador: true, roles: ['cliente', 'prestador', 'admin'] });
     fijarEntrada('cliente');   // en el modo de demostración se cambia de vista con el selector de arriba
@@ -253,6 +272,17 @@ const Local = {
     S.pausados = activo ? S.pausados.filter(x => x !== id) : [...new Set([...S.pausados, id])];
     armarCatalogoLocal();
   },
+  // Punto de partida del prestador (en la base, tabla prestador_ubicaciones): { lat, lng, referencia, rendimientoKmL }.
+  puntoPartida() { return (S.puntosPartida || {})[SESION.prestadorId] || null; },
+  // Valores del estimado del viaje. Sin base no hay precio del día: se usa el de respaldo de reglas.js.
+  viaje() { return viajePorDefecto(); },
+  async guardarPuntoPartida(v) {
+    S.puntosPartida ??= {};
+    if (!v) { delete S.puntosPartida[SESION.prestadorId]; return; }
+    if (!REGLAS.coordenadasValidas(v.lat, v.lng)) throw new Error('El punto de partida tiene que estar en Chile');
+    S.puntosPartida[SESION.prestadorId] = { lat: REGLAS.redondearCoordenada(v.lat), lng: REGLAS.redondearCoordenada(v.lng),
+      referencia: (v.referencia || '').trim().slice(0, 200), rendimientoKmL: v.rendimientoKmL || null };
+  },
   async cambiarUrgencia(id, urgencia) {
     const s = SERVICIOS.find(x => x.id === id);
     if (urgencia && !permiteUrgencia(s?.cat)) throw new Error('Esta categoría no admite servicios de urgencia');
@@ -260,8 +290,11 @@ const Local = {
     armarCatalogoLocal();
   },
 
-  async contratar({ servicioId, comuna, direccion, fecha, hora, nota, metodo }) {
+  async contratar({ servicioId, comuna, direccion, fecha, hora, nota, metodo, latitud, longitud }) {
     const s = SERVICIOS.find(x => x.id === servicioId);
+    // Igual que contratar() en la base: el punto del mapa es opcional, pero si viene tiene que estar en Chile.
+    const conPunto = latitud !== undefined && latitud !== null && latitud !== '';
+    if (conPunto && !REGLAS.coordenadasValidas(latitud, longitud)) throw new Error('El punto marcado en el mapa no está en Chile');
     const opcion = opcionesDeHora(servicioId, fecha).find(o => o.hora === hora);
     if (!opcion) throw new Error('Ese horario no está disponible. Elige un día y una hora del calendario del prestador');
     if (!opcion.libre) throw new Error('Esa hora ya está tomada. Elige otra del calendario');
@@ -272,7 +305,8 @@ const Local = {
     const id = 'R-' + (S.seq++);
     const r = {
       id, numero: id, clienteId: SESION.usuario.id, clienteNombre: SESION.usuario.nombre, servicioId, prestadorId: s.prestadorId,
-      tecnico: null, comuna, direccion, fecha, hora, nota, monto: s.precio, cargoServicio: cargo, metodo: REGLAS.PAGO_CON_SALDO, estado: 'Pagado',
+      tecnico: null, comuna, direccion, fecha, hora, nota, monto: s.precio,
+      lat: conPunto ? REGLAS.redondearCoordenada(latitud) : null, lng: conPunto ? REGLAS.redondearCoordenada(longitud) : null, cargoServicio: cargo, metodo: REGLAS.PAGO_CON_SALDO, estado: 'Pagado',
       codigo: String(Math.floor(1000 + Math.random() * 9000)), calificado: false, historial: [], mensajes: [],
       aceptaAntesDe: new Date(REGLAS.aceptaAntesDe(Date.now(), `${fecha}T${hora}:00-03:00`, s.urgencia)).toISOString(),
     };
@@ -458,7 +492,7 @@ const Nube = {
   // Lee con las columnas de urgencias (migración 20261214040000). Si la base todavía no las tiene, lee sin ellas.
   async conRespaldo(consulta, respaldo) {
     try { return await this.q(consulta()); } catch (e) {
-      console.warn('Lectura sin las columnas de urgencias', e);
+      console.warn('Lectura sin las columnas nuevas (urgencias o mapa)', e);
       return this.q(respaldo());
     }
   },
@@ -535,15 +569,8 @@ const Nube = {
     if (!SESION.usuario) return;
 
     const [sols, nombres, equipo, docs] = await Promise.all([
-      this.q(sb.from('solicitudes').select(`id, numero, cliente_id, servicio_id, prestador_id, tecnico_id, comuna_id, direccion,
-        indicaciones, inicio_programado, estado, precio_clp, intentos_codigo, acepta_antes_de, creado_en, cargo_cancelacion_clp,
-        pagos (medio, proveedor, estado, comision_clp, retencion_clp, cargo_servicio_clp),
-        garantias (vence_en, estado, resolucion, monto_retenido),
-        solicitud_eventos (n, a_estado, nota, creado_en),
-        mensajes (n, emisor_id, texto, contiene_contacto, creado_en),
-        reportes (tipo, motivo, motivo_garantia, resolucion, creado_en),
-        resenas (solicitud_id),
-        codigos_confirmacion (codigo)`).order('creado_en', { ascending: false })),
+      this.conRespaldo(() => sb.from('solicitudes').select(COLUMNAS_SOLICITUD('latitud, longitud,')).order('creado_en', { ascending: false }),
+        () => sb.from('solicitudes').select(COLUMNAS_SOLICITUD('')).order('creado_en', { ascending: false })),
       this.q(sb.from('contrapartes').select('id, nombre')),
       SESION.prestadorId || SESION.esAdmin ? this.q(sb.from('mi_equipo').select('*').eq('activo', true)) : [],
       SESION.esAdmin || SESION.prestadorId ? this.q(sb.from('documentos').select('prestador_id, tipo, archivo_path')) : [],
@@ -562,6 +589,8 @@ const Nube = {
     }
 
     S.reservas = sols.map(s => this.aReserva(s, comunaDe));
+    await this.cargarPuntoPartida();
+    await this.cargarViaje(comunaDe);
     await this.cargarBilletera();
     if (SESION.esAdmin) {
       // Postulaciones que llegaron por el formulario (las nuevas) y prestadores que postularon antes desde su cuenta.
@@ -586,6 +615,46 @@ const Nube = {
           })),
       ];
     }
+  },
+
+  // Punto de partida del prestador que entró. Si la tabla todavía no existe (migración sin aplicar), queda sin punto.
+  async cargarPuntoPartida() {
+    this.punto = null;
+    if (!SESION.prestadorId) return;
+    const { data, error } = await this.sb.from('prestador_ubicaciones')
+      .select('latitud, longitud, referencia, rendimiento_km_l').eq('prestador_id', SESION.prestadorId).maybeSingle();
+    if (error) { console.warn('No se pudo leer el punto de partida', error); return; }
+    if (data) this.punto = { lat: Number(data.latitud), lng: Number(data.longitud), referencia: data.referencia || '',
+      rendimientoKmL: data.rendimiento_km_l === null ? null : Number(data.rendimiento_km_l) };
+  },
+  puntoPartida() { return this.punto || null; },
+  // Valores del estimado (config_viaje) y precio vigente de la bencina en cada comuna (precios_bencina_vigentes).
+  // Solo hacen falta para el prestador. Si la migración no está aplicada, se usan los valores de respaldo.
+  async cargarViaje(comunaDe) {
+    this.valoresViaje = viajePorDefecto();
+    if (!SESION.prestadorId) return;
+    const [cfg, precios] = await Promise.all([
+      this.sb.from('config_viaje').select('rendimiento_km_l, factor_vial, precio_respaldo_clp, fuente_respaldo').maybeSingle(),
+      this.sb.rpc('precios_bencina_vigentes'),
+    ]);
+    if (cfg.error || precios.error) { console.warn('Sin precio del día de la bencina; se usa el de respaldo', cfg.error || precios.error); }
+    if (cfg.data) Object.assign(this.valoresViaje, { rendimientoKmL: Number(cfg.data.rendimiento_km_l),
+      factorVial: Number(cfg.data.factor_vial), respaldo: { precio: cfg.data.precio_respaldo_clp, fuente: cfg.data.fuente_respaldo } });
+    for (const p of precios.data || []) {
+      if (!comunaDe[p.comuna_id]) continue;
+      this.valoresViaje.precios[comunaDe[p.comuna_id]] = { precio: p.precio_clp, alcance: p.alcance, fecha: p.fecha,
+        estaciones: p.estaciones, desactualizado: !!p.desactualizado };
+    }
+  },
+  viaje() { return this.valoresViaje || viajePorDefecto(); },
+  async guardarPuntoPartida(v) {
+    if (!SESION.prestadorId) throw new Error('Solo el prestador puede guardar su punto de partida');
+    const tabla = this.sb.from('prestador_ubicaciones');
+    if (!v) { await this.q(tabla.delete().eq('prestador_id', SESION.prestadorId)); this.punto = null; return; }
+    if (!REGLAS.coordenadasValidas(v.lat, v.lng)) throw new Error('El punto de partida tiene que estar en Chile');
+    await this.q(tabla.upsert({ prestador_id: SESION.prestadorId, latitud: v.lat, longitud: v.lng,
+      referencia: (v.referencia || '').trim().slice(0, 200) || null, rendimiento_km_l: v.rendimientoKmL || null },
+      { onConflict: 'prestador_id' }));
   },
 
   async cargarConfiguracion() {
@@ -645,6 +714,7 @@ const Nube = {
       id: s.id, numero: 'R-' + s.numero, clienteId: s.cliente_id, clienteNombre: this.nombres[s.cliente_id] || 'Cliente',
       servicioId: s.servicio_id, prestadorId: s.prestador_id, tecnicoId: s.tecnico_id, tecnico: s.tecnico_id ? (this.nombres[s.tecnico_id] || 'Técnico asignado') : null,
       comuna: comunaDe[s.comuna_id] || '', direccion: s.direccion, nota: s.indicaciones, fecha, hora, inicio: s.inicio_programado,
+      lat: s.latitud == null ? null : Number(s.latitud), lng: s.longitud == null ? null : Number(s.longitud),
       monto: s.precio_clp, metodo: pago?.medio || 'Pago simulado', comision: pago?.comision_clp, retencion: pago?.retencion_clp,
       pagoConSaldo: pago?.proveedor === 'saldo_walvo', cargoServicio: pago?.cargo_servicio_clp || 0,
       estado: REGLAS.ESTADOS[s.estado], codigo: uno(s.codigos_confirmacion)?.codigo || null, calificado: !!uno(s.resenas),
@@ -662,9 +732,12 @@ const Nube = {
     };
   },
 
-  async contratar({ servicioId, comuna, direccion, fecha, hora, nota, metodo }) {
-    return this.rpc('contratar', { p_servicio: servicioId, p_comuna: COMUNA_ID[comuna], p_direccion: direccion, p_fecha: fecha,
-      p_hora: hora, p_indicaciones: nota || null, p_medio: metodo || REGLAS.PAGO_CON_SALDO });
+  async contratar({ servicioId, comuna, direccion, fecha, hora, nota, metodo, latitud, longitud }) {
+    const args = { p_servicio: servicioId, p_comuna: COMUNA_ID[comuna], p_direccion: direccion, p_fecha: fecha,
+      p_hora: hora, p_indicaciones: nota || null, p_medio: metodo || REGLAS.PAGO_CON_SALDO };
+    // El punto del mapa va solo si es válido: así la llamada también sirve con la versión anterior de contratar().
+    if (REGLAS.coordenadasValidas(latitud, longitud)) Object.assign(args, { p_latitud: Number(latitud), p_longitud: Number(longitud) });
+    return this.rpc('contratar', args);
   },
   aceptar(r, tecnicoId) { return this.rpc('aceptar_solicitud', { p_id: r.id, p_tecnico: tecnicoId || null }); },
   rechazar(r) { return this.rpc('rechazar_solicitud', { p_id: r.id }); },

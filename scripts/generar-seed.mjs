@@ -18,7 +18,7 @@ const D = vm.runInNewContext(`
   function diasDesdeHoy(n) { return { dia: n }; }
   function momentoHace(dias, hora = 10) { return { hace: dias, hora }; }
   ${codigo}
-  ({ CATEGORIAS, COMUNAS, PRESTADORES, SERVICIOS, RESENAS_SEED, DISPONIBILIDAD_SEED, DIAS_DISPONIBILIDAD_SEED, reservasSeed, postulacionesSeed });
+  ({ CATEGORIAS, COMUNAS, PRESTADORES, SERVICIOS, RESENAS_SEED, DISPONIBILIDAD_SEED, DIAS_DISPONIBILIDAD_SEED, reservasSeed, postulacionesSeed, puntosPartidaSeed });
 `);
 
 const uuid = clave => {
@@ -157,9 +157,9 @@ sql(`-- Solicitudes. El historial se carga tal cual, así que el trigger que lo 
 alter table solicitudes disable trigger solicitudes_evento;
 alter table mensajes disable trigger mensajes_tocar;
 `);
-sql(`insert into solicitudes (id, cliente_id, servicio_id, tecnico_id, comuna_id, direccion, inicio_programado, estado,
+sql(`insert into solicitudes (id, cliente_id, servicio_id, tecnico_id, comuna_id, direccion, latitud, longitud, inicio_programado, estado,
                          codigo_conf_hash, acepta_antes_de, creado_en) values\n${solicitudes.map(r =>
-  `  (${q(r.uid)}, ${q(clienteDe(r).id)}, ${q(sid(r.servicioId))}, ${r.tecnico ? q(tecnicoId(r.prestadorId, r.tecnico)) : 'null'}, ${CUT[r.comuna][0]}, ${q(r.direccion)}, ${inicio(r.fecha, r.hora)}, ${q(ESTADO[r.estado])},
+  `  (${q(r.uid)}, ${q(clienteDe(r).id)}, ${q(sid(r.servicioId))}, ${r.tecnico ? q(tecnicoId(r.prestadorId, r.tecnico)) : 'null'}, ${CUT[r.comuna][0]}, ${q(r.direccion)}, ${r.lat ?? 'null'}, ${r.lng ?? 'null'}, ${inicio(r.fecha, r.hora)}, ${q(ESTADO[r.estado])},
    extensions.crypt(${q(r.codigo)}, extensions.gen_salt('bf')), ${momentoDe(r.historial[0])} + interval '24 hours', ${momentoDe(r.historial[0])})`).join(',\n')};\n`);
 sql(`insert into codigos_confirmacion (solicitud_id, codigo) values\n${solicitudes.map(r => `  (${q(r.uid)}, ${q(r.codigo)})`).join(',\n')};\n`);
 sql(`insert into solicitud_eventos (solicitud_id, de_estado, a_estado, actor_id, nota, creado_en) values\n${solicitudes.flatMap(r =>
@@ -178,6 +178,10 @@ sql(`insert into liquidaciones (solicitud_id, prestador_id, tipo, monto_clp, est
   if (r.estado === 'Cerrado') filas.push(`  (${q(r.uid)}, ${q(pid(r.prestadorId))}, 'garantia', ${Math.round(r.monto * 0.15)}, 'pagada', (${momentoDe(conf)})::date + ${G + 1})`);
   return filas;
 }).join(',\n')};\n`);
+const puntos = Object.entries(D.puntosPartidaSeed());
+sql(`-- Punto de partida de ejemplo (para la distancia y el costo del viaje que ve el prestador).
+insert into prestador_ubicaciones (prestador_id, latitud, longitud, referencia, rendimiento_km_l) values\n${puntos.map(([p, b]) =>
+  `  (${q(pid(p))}, ${b.lat}, ${b.lng}, ${q(b.referencia)}, ${b.rendimientoKmL ?? 'null'})`).join(',\n')};\n`);
 const mensajes = solicitudes.flatMap(r => r.mensajes.filter(m => m.autor !== 'sistema').map(m => ({ r, m })));
 sql(`insert into mensajes (solicitud_id, emisor_id, texto, contiene_contacto, creado_en) values\n${mensajes.map(({ r, m }) =>
   `  (${q(r.uid)}, ${q(m.autor === 'cliente' ? clienteDe(r).id : usuarioPrestador[r.prestadorId].id)}, ${q(m.texto)}, ${m.marcado ? 'true' : 'false'}, ${momento(m.fecha)})`).join(',\n')};\n`);

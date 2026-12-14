@@ -134,7 +134,7 @@ function etapaPrestador() {
   return 'sin-perfil';
 }
 const TABS_PRESTADOR = {
-  aprobado: [['solicitudes', 'Solicitudes'], ['cobros', 'Cobros'], ['equipo', 'Equipo'], ['servicios', 'Mis servicios']],
+  aprobado: [['solicitudes', 'Solicitudes'], ['cobros', 'Cobros'], ['equipo', 'Equipo'], ['servicios', 'Mis servicios'], ['ubicacion', 'Punto de partida']],
   tecnico: [['solicitudes', 'Mis trabajos']],
   otro: [['postulacion', 'Mi postulación']],
 };
@@ -300,6 +300,82 @@ function bloqueResenas(pid, max = 5) {
   return rs.map(r => `<div class="review"><div class="review-head"><span class="stars" aria-label="${r.puntaje} de 5">${estrellas(r.puntaje)}</span><strong>${esc(r.autor)}</strong><span class="muted small">${fFecha(r.fecha)}</span></div>${esc(r.comentario)}</div>`).join('');
 }
 
+/* ---------- mapa: dónde se hace el servicio y cuánto cuesta llegar ---------- */
+// Bloque del formulario con el mapa para marcar un punto (mapa.js lo activa después de pintar la vista).
+function campoMapa(tipo, campoTexto, campoComuna = '', lat = '', lng = '') {
+  if (!MAPA.disponible()) return `<p class="muted small">No se pudo cargar el mapa. Escribe la dirección completa, con número y referencias.</p>`;
+  const cliente = tipo === 'elegir';
+  return `<div class="field"><span class="field-label">${cliente ? 'Marca el lugar en el mapa' : 'Tu punto de partida en el mapa'}</span>
+    ${MAPA.buscadorActivo() ? `<button type="button" class="btn sm" data-mapa-buscar style="margin-bottom:8px">${ico('search')} ${cliente ? 'Buscar la dirección en el mapa' : 'Buscar en el mapa'}</button>` : ''}
+    <div class="mapa" data-mapa="${tipo}" data-texto="${campoTexto}"${campoComuna ? ` data-comuna="${campoComuna}"` : ''} role="application"
+      aria-label="${cliente ? 'Mapa para marcar dónde se hará el servicio' : 'Mapa para marcar tu punto de partida'}"></div>
+    <input type="hidden" name="latitud" value="${lat}"><input type="hidden" name="longitud" value="${lng}">
+    <p class="muted small" data-mapa-estado style="margin:6px 0 0">${lat ? 'Punto marcado. Puedes arrastrarlo para ajustarlo.'
+      : cliente ? 'Toca el mapa donde se hará el servicio, o escribe la dirección y búscala. Puedes arrastrar el marcador para ajustarlo.'
+      : 'Toca el mapa en el lugar desde donde sales a atender, o escribe una dirección y búscala.'}</p>
+    ${cliente ? '<p class="muted small" style="margin:4px 0 0">El punto exacto solo lo ven tú, quien te atiende y Walvo.</p>' : ''}</div>`;
+}
+const tieneMapa = r => REGLAS.coordenadasValidas(r?.lat, r?.lng);
+const miPunto = () => (S.rol === 'prestador' && SESION.prestadorId ? Datos.puntoPartida() : null);
+// Precio del litro de bencina 93 que se usa en una comuna: el del día de la CNE o, si no hay, el de respaldo.
+function precioBencina(comuna) {
+  const v = Datos.viaje();
+  return v.precios[comuna] || { precio: v.respaldo.precio, alcance: 'respaldo', fecha: null, estaciones: null, desactualizado: true };
+}
+// Estimado del viaje desde el punto de partida del prestador hasta el lugar de la reserva, o null.
+function viajeDe(r) {
+  const base = miPunto();
+  if (!base || !tieneMapa(r) || r.prestadorId !== SESION.prestadorId) return null;
+  const v = Datos.viaje();
+  return REGLAS.costoViaje(base, { lat: r.lat, lng: r.lng }, { rendimientoKmL: base.rendimientoKmL || v.rendimientoKmL,
+    precioLitroClp: precioBencina(r.comuna).precio, factorVial: v.factorVial, recibe: desgloseDe(r).neto });
+}
+// De dónde sale el precio de la bencina del estimado, en una frase.
+function textoPrecioBencina(comuna) {
+  const p = precioBencina(comuna);
+  if (p.alcance === 'respaldo') return `bencina 93 a ${fmt(p.precio)} el litro, un precio de referencia (${Datos.viaje().respaldo.fuente})`;
+  const donde = p.alcance === 'comuna'
+    ? `el promedio de ${p.estaciones === 1 ? 'la estación' : `${p.estaciones} estaciones`} de ${comuna}`
+    : `el promedio del país, porque ${comuna} no tiene estaciones informadas`;
+  return `bencina 93 a ${fmt(p.precio)} el litro, ${donde} en Bencina en Línea (CNE) del ${fFecha(p.fecha)}`
+    + (p.desactualizado ? '. No se pudo actualizar hoy, así que es el último precio guardado' : '');
+}
+function bloqueUbicacion(r) {
+  if (!tieneMapa(r)) return S.rol === 'cliente' ? '' : `<p class="muted small" style="margin-top:16px">Esta reserva se hizo sin marcar el lugar en el mapa.</p>`;
+  const base = miPunto(), v = viajeDe(r);
+  const verMapa = MAPA.disponible()
+    ? `<div class="mapa sm" data-mapa="ver" data-lat="${r.lat}" data-lng="${r.lng}"${v ? ` data-base-lat="${base.lat}" data-base-lng="${base.lng}"` : ''}
+        role="img" aria-label="Mapa con el lugar del servicio${v ? ' y tu punto de partida' : ''}"></div>` : '';
+  const enlaces = S.rol === 'prestador'
+    ? `<p class="small" style="margin:8px 0 0"><a href="${MAPA.enlaceRuta(r.lat, r.lng)}" target="_blank" rel="noopener">Cómo llegar en Google Maps</a> · <a href="${MAPA.enlaceOSM(r.lat, r.lng)}" target="_blank" rel="noopener">Ver en OpenStreetMap</a></p>` : '';
+  let viaje = '';
+  if (S.rol === 'prestador' && SESION.prestadorId === r.prestadorId) {
+    viaje = v ? `<dl class="facts viaje" style="margin-top:14px">
+        <div><dt>Distancia aproximada</dt><dd>${REGLAS.textoKm(v.kmIda)} por calle</dd></div>
+        <div><dt>Ida y vuelta</dt><dd>${REGLAS.textoKm(v.kmIdaVuelta)}, ${String(v.litros).replace('.', ',')} litros</dd></div>
+        <div><dt>Combustible aproximado</dt><dd>${fmt(v.costo)}${v.pctDeLoQueRecibe !== null ? ` <span class="muted small">(${v.pctDeLoQueRecibe} % de lo que recibes)</span>` : ''}</dd></div>
+      </dl>
+      <p class="muted small" style="margin:6px 0 0">Es solo una referencia: son ${REGLAS.textoKm(v.lineaRectaKm)} en línea recta, que por calle estimamos en ${String(v.factorVial).replace('.', ',')} veces más, con ${base.rendimientoKmL ? 'el rendimiento que indicaste' : 'un rendimiento estimado'} de ${String(v.rendimientoKmL).replace('.', ',')} km por litro y ${textoPrecioBencina(r.comuna)}. No incluye peajes, estacionamiento ni el tiempo de viaje. <a href="#/panel/ubicacion">${base.rendimientoKmL ? 'Cambiar el rendimiento' : 'Poner el rendimiento de tu vehículo'}</a></p>`
+      : `<div class="note" style="margin-top:14px">Marca tu <a href="#/panel/ubicacion">punto de partida</a> para ver aquí a qué distancia queda y cuánto costaría el combustible del viaje.</div>`;
+  }
+  return `<h3 style="margin-top:22px">Lugar del servicio</h3>${verMapa}${enlaces}${viaje}`;
+}
+
+// Pestaña del prestador: desde dónde sale a atender y los datos de su vehículo para el estimado del viaje.
+function panelUbicacion() {
+  const b = Datos.puntoPartida() || {};
+  return `<form class="card" data-form="punto-partida" style="max-width:780px">
+    <h2>Punto de partida</h2>
+    <p class="muted small">Es el lugar desde donde sales a atender: tu casa, taller o bodega. Con él, cada solicitud te muestra a qué distancia queda el cliente y cuánto costaría aproximadamente la bencina del viaje de ida y vuelta, antes de aceptar. Solo lo ven tú y Walvo; los clientes no lo ven.</p>
+    <label class="field"><span>Dirección o referencia (opcional)</span><input name="referencia" maxlength="200" value="${esc(b.referencia || '')}" placeholder="Por ejemplo: Av. Brasil 1000, Rancagua"></label>
+    ${campoMapa('base', 'referencia', '', b.lat ?? '', b.lng ?? '')}
+    <label class="field" style="max-width:320px"><span>Rendimiento de tu vehículo en km por litro (opcional)</span><input name="rendimiento" type="number" min="2" max="50" step="0.1" inputmode="decimal" value="${b.rendimientoKmL ?? ''}" placeholder="${String(Datos.viaje().rendimientoKmL).replace('.', ',')}"></label>
+    <p class="muted small" style="margin-top:0">Si no lo sabes, déjalo vacío y usamos ${String(Datos.viaje().rendimientoKmL).replace('.', ',')} km por litro, un valor común para autos y camionetas en ciudad. El precio de la bencina se actualiza solo cada día con los datos de Bencina en Línea, de la Comisión Nacional de Energía.</p>
+    <div class="btn-row"><button class="btn primary">Guardar punto de partida</button>
+    ${b.lat ? '<button type="button" class="btn" data-action="quitar-punto">Quitar punto de partida</button>' : ''}</div>
+  </form>`;
+}
+
 function vistaServicio(id) {
   const s = buscarServicio(id);
   if (!s) return vacio('search', 'Este servicio ya no está disponible.', '<a class="btn" href="#/servicios">Ver servicios</a>');
@@ -314,6 +390,7 @@ function vistaServicio(id) {
       : `<form data-form="contratar" data-id="${s.id}">
         <label class="field"><span>Comuna</span><select name="comuna" required>${p.comunas.map(x => `<option>${x}</option>`).join('')}</select></label>
         <label class="field"><span>Dirección</span><input name="direccion" required placeholder="Calle, número y depto." autocomplete="street-address"></label>
+        ${campoMapa('elegir', 'direccion', 'comuna')}
         <div class="field"><span class="field-label">Día y hora</span>${selectorFecha(s.id)}</div>
         <label class="field"><span>Indicaciones (opcional)</span><textarea name="nota" placeholder="Por ejemplo: hay un perro en el patio"></textarea></label>
         <button class="btn primary block">Continuar al pago</button>
@@ -656,6 +733,7 @@ function vistaReserva(id) {
           <dt>Dirección</dt><dd>${esc(r.direccion)}, ${esc(r.comuna)}</dd>
           ${r.nota ? `<dt>Indicaciones</dt><dd>${esc(r.nota)}</dd>` : ''}
         </dl>
+        ${bloqueUbicacion(r)}
       </div>
       ${acciones}
       ${bloqueChat(r)}
@@ -833,7 +911,7 @@ function vistaPanel(tab) {
         const s = servicio(r.servicioId);
         return `<div class="card req"><div>
           <div class="req-title">${esc(s.nombre)} ${badgeEstado(r.estado)}</div>
-          <div class="meta"><span>${ico('user')} ${esc(r.clienteNombre)}</span><span>${ico('pin')} ${esc(r.comuna)}</span><span>${ico('cal')} ${fFecha(r.fecha)}, ${r.hora}</span>${r.tecnico ? `<span>${ico('team')} ${esc(r.tecnico)}</span>` : ''}</div></div>
+          <div class="meta"><span>${ico('user')} ${esc(r.clienteNombre)}</span><span>${ico('pin')} ${esc(r.comuna)}${viajeDe(r) ? `, a ${REGLAS.textoKm(viajeDe(r).kmIda)} (combustible ≈ ${fmt(viajeDe(r).costo)})` : ''}</span><span>${ico('cal')} ${fFecha(r.fecha)}, ${r.hora}</span>${r.tecnico ? `<span>${ico('team')} ${esc(r.tecnico)}</span>` : ''}</div></div>
           <div class="btn-row" style="align-items:center"><strong class="num">${fmt(r.monto)}</strong><a class="btn ${r.estado === 'Pagado' ? 'primary' : ''} sm" href="#/reserva/${r.id}">${r.estado === 'Pagado' ? 'Responder' : 'Abrir'}</a></div></div>`;
       }).join('') : '<p class="muted">No hay solicitudes en este grupo.</p>')).join('');
   } else if (tab === 'cobros') {
@@ -863,6 +941,8 @@ function vistaPanel(tab) {
         <dl class="kv" style="margin-top:16px"><dt>Trabajos asignados</dt><dd>${asig.length}</dd><dt>Activos ahora</dt><dd>${asig.filter(r => ['Aceptado', 'En curso'].includes(r.estado)).length}</dd></dl></div>`;
     }).join('')}</div>
     <button class="btn" style="margin-top:18px" data-action="aviso" data-texto="En la versión final el técnico recibe una invitación por correo y verifica su identidad.">Invitar técnico</button>`;
+  } else if (tab === 'ubicacion') {
+    cuerpo = panelUbicacion();
   } else {
     cuerpo = panelServicios(p);
   }
@@ -1063,6 +1143,7 @@ function render() {
   const app = $('#app');
   const mismaPagina = render._ultima === location.hash;
   app.innerHTML = html;
+  MAPA.montar(app);
   const chat = $('#chat');
   if (chat) chat.scrollTop = chat.scrollHeight;
   if (!mismaPagina) { window.scrollTo(0, 0); app.focus({ preventScroll: true }); }
@@ -1078,7 +1159,7 @@ function abrirPago(datos) {
   m.innerHTML = `<form class="modal-body" data-form="pagar" method="dialog">
     <div class="modal-head"><h2 style="margin:0">Pagar servicio</h2><button type="button" class="icon-btn" data-action="cerrar-modal" aria-label="Cerrar">${ico('x')}</button></div>
     <dl class="kv" style="margin-bottom:18px"><dt>Servicio</dt><dd>${esc(s.nombre)}</dd><dt>Prestador</dt><dd>${esc(p.nombre)}</dd>
-      <dt>Cuándo</dt><dd>${fFecha(datos.fecha)} a las ${datos.hora}</dd><dt>Dónde</dt><dd>${esc(datos.direccion)}, ${esc(datos.comuna)}</dd></dl>
+      <dt>Cuándo</dt><dd>${fFecha(datos.fecha)} a las ${datos.hora}</dd><dt>Dónde</dt><dd>${esc(datos.direccion)}, ${esc(datos.comuna)}${REGLAS.coordenadasValidas(datos.latitud, datos.longitud) ? '<br><span class="muted small">Marcado en el mapa</span>' : ''}</dd></dl>
     ${cargo ? `<div style="margin-bottom:14px"><div class="ticket-row"><span>Precio del servicio</span><span class="num">${fmt(s.precio)}</span></div>
       <div class="ticket-row"><span>Cargo de servicio Walvo</span><span class="num">${fmt(cargo)}</span></div>
       <div class="ticket-row total"><span>Total a pagar</span><strong>${fmt(total)}</strong></div>
@@ -1210,6 +1291,11 @@ const ACCIONES = {
     toast(urgencia ? `Marcado como urgencia: se puede pedir desde ${U.anticipacionMin} minutos antes y tienes ${U.minutosParaAceptar} minutos para aceptar`
       : 'Ya no es un servicio de urgencia: se pide con 2 horas de anticipación y tienes 24 horas para aceptar');
   },
+  async 'quitar-punto'() {
+    if (!confirm('Sin punto de partida, tus solicitudes ya no mostrarán la distancia ni el costo del viaje. ¿Quitarlo?')) return NADA;
+    await Datos.guardarPuntoPartida(null);
+    toast('Quitamos tu punto de partida');
+  },
   async 'servicio-activo'(el) {
     const activo = el.dataset.activo === '1';
     await Datos.cambiarServicio(el.dataset.servicio, activo);
@@ -1311,6 +1397,10 @@ const FORMULARIOS = {
   buscar(f, d) { ir('#/servicios?' + new URLSearchParams(Object.entries(d).filter(([, v]) => v)).toString()); return NADA; },
   filtros(f, d) { ir('#/servicios?' + new URLSearchParams(Object.entries(d).filter(([, v]) => v)).toString()); return NADA; },
   contratar(f, d) {
+    // Con el mapa cargado, el lugar se marca en él; si no se pudo cargar, basta la dirección escrita.
+    if (MAPA.disponible() && !REGLAS.coordenadasValidas(d.latitud, d.longitud)) {
+      toast('Marca en el mapa dónde se hará el servicio, o busca la dirección que escribiste', true); return NADA;
+    }
     if (!d.fecha || !d.hora) { toast('Elige en el calendario un día y una hora libres', true); return NADA; }
     abrirPago({ servicioId: f.dataset.id, ...d });
     return NADA;
@@ -1402,6 +1492,12 @@ const FORMULARIOS = {
     if (!REGLAS.codigoInvitacionValido(d.codigo)) { toast('El código tiene 6 letras o números. Revísalo.', true); return NADA; }
     await Datos.usarCodigo(d.codigo);
     toast(`Listo. Recibes ${fmt(CONFIG.bonoReferido)} de saldo cuando termine tu primer servicio.`);
+  },
+  async 'punto-partida'(f, d) {
+    if (!REGLAS.coordenadasValidas(d.latitud, d.longitud)) { toast('Toca el mapa en tu punto de partida, o busca una dirección', true); return NADA; }
+    await Datos.guardarPuntoPartida({ lat: Number(d.latitud), lng: Number(d.longitud), referencia: d.referencia,
+      rendimientoKmL: d.rendimiento ? Number(d.rendimiento) : null });
+    toast('Guardamos tu punto de partida. Tus solicitudes ya muestran la distancia.');
   },
   async 'crear-clave'(f, d) {
     if (d.clave !== d.repetida) { toast('Las dos claves no coinciden.', true); return NADA; }

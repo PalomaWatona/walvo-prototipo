@@ -229,6 +229,52 @@ const REGLAS = (() => {
   const normalizarCodigo = c => String(c ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const codigoInvitacionValido = c => /^[A-HJ-NP-Z2-9]{6}$/.test(normalizarCodigo(c));
 
+  // Ubicación en el mapa y costo aproximado del viaje del prestador.
+  // Los límites de las coordenadas calzan con _coordenadas_en_chile() en 20261214050000_ubicacion_en_mapa.sql: Chile continental.
+  const CHILE = { latMin: -56.0, latMax: -17.4, lngMin: -76.0, lngMax: -66.0 };
+  // Valores por defecto del estimado. Con la base conectada se usan los de config_viaje y el precio del día de
+  // Bencina en Línea (CNE) que guarda 20261214060000_precio_bencina.sql; estos quedan para el modo local y de respaldo.
+  // Precio de respaldo: bencina 93, promedio de la Región Metropolitana con datos informados a la CNE al
+  // 13 de diciembre de 2026, $1.510 el litro (en O'Higgins, $1.569).
+  const VIAJE = { factorVial: 1.3, rendimientoKmL: 10, precioLitroClp: 1510,
+    fuentePrecio: 'promedio de la bencina 93 en la Región Metropolitana informado a la CNE al 13 de diciembre de 2026' };
+
+  const numero = v => (v === null || v === undefined || v === '' ? NaN : Number(v));
+  function coordenadasValidas(lat, lng) {
+    lat = numero(lat); lng = numero(lng);
+    return Number.isFinite(lat) && Number.isFinite(lng)
+      && lat >= CHILE.latMin && lat <= CHILE.latMax && lng >= CHILE.lngMin && lng <= CHILE.lngMax;
+  }
+  // Seis decimales: unos 10 cm. Es lo que guarda la base (numeric(9,6)).
+  const redondearCoordenada = v => Math.round(Number(v) * 1e6) / 1e6;
+
+  // Distancia en línea recta entre dos puntos {lat, lng}, en kilómetros (fórmula del haverseno).
+  function distanciaKm(a, b) {
+    const rad = x => x * Math.PI / 180, R = 6371;
+    const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+    const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+    return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+  }
+  // Las calles no van en línea recta: se estima el camino como la línea recta por un factor (1,3 en ciudad).
+  const distanciaVialKm = (a, b, factor = VIAJE.factorVial) => distanciaKm(a, b) * factor;
+
+  // Estimado del viaje de ida y vuelta: kilómetros por calle, litros y pesos de combustible.
+  // Si se pasa lo que recibe el prestador, también qué parte de eso se va en combustible.
+  function costoViaje(desde, hasta, { rendimientoKmL, precioLitroClp, factorVial, recibe } = {}) {
+    const rend = numero(rendimientoKmL) > 0 ? numero(rendimientoKmL) : VIAJE.rendimientoKmL;
+    const precio = numero(precioLitroClp) > 0 ? numero(precioLitroClp) : VIAJE.precioLitroClp;
+    const factor = numero(factorVial) >= 1 ? numero(factorVial) : VIAJE.factorVial;
+    const kmIda = distanciaVialKm(desde, hasta, factor);
+    const kmIdaVuelta = kmIda * 2;
+    const litros = kmIdaVuelta / rend;
+    const costo = Math.round(litros * precio / 10) * 10;
+    return { lineaRectaKm: Math.round(distanciaKm(desde, hasta) * 10) / 10, kmIda: Math.round(kmIda * 10) / 10,
+      kmIdaVuelta: Math.round(kmIdaVuelta * 10) / 10, litros: Math.round(litros * 10) / 10, costo,
+      rendimientoKmL: rend, precioLitroClp: precio, factorVial: factor,
+      pctDeLoQueRecibe: recibe > 0 ? Math.round(costo / recibe * 100) : null };
+  }
+  const textoKm = km => (km < 10 ? km.toFixed(1).replace('.', ',') : String(Math.round(km))) + ' km';
+
   const motivosDe = categoria => MOTIVOS_GARANTIA[categoria] || [];
   const textoMotivo = codigo => Object.values(MOTIVOS_GARANTIA).flat().find(m => m.codigo === codigo)?.texto || null;
 
@@ -240,7 +286,8 @@ const REGLAS = (() => {
     MOTIVOS_GARANTIA, motivosDe, textoMotivo,
     RECARGA_MIN, RECARGA_MAX, RECARGAS_PENDIENTES_MAX, PAGO_CON_SALDO, ERROR_SOLO_SALDO,
     saldoAlcanza, errorSaldo, recargaValida, devolucionAlCancelar,
-    CARGO_SERVICIO, REFERIDOS, totalAPagar, normalizarCodigo, codigoInvitacionValido };
+    CARGO_SERVICIO, REFERIDOS, totalAPagar, normalizarCodigo, codigoInvitacionValido,
+    CHILE, VIAJE, coordenadasValidas, redondearCoordenada, distanciaKm, distanciaVialKm, costoViaje, textoKm };
 })();
 
 if (typeof module !== 'undefined') module.exports = REGLAS;

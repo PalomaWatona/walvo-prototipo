@@ -142,10 +142,21 @@ const RESENAS_SEED = [
 const CLIENTE_ACTUAL = { id: 'c1', nombre: 'Camila Rojas' };
 const PRESTADOR_ACTUAL = 'p1';
 
+// Centro aproximado de las comunas de ejemplo (el mismo de CENTROS en js/mapa.js).
+const CENTRO_EJEMPLO = {
+  'Rancagua': [-34.1708, -70.7444], 'Machalí': [-34.1806, -70.6514], 'Graneros': [-34.0647, -70.7264],
+  'Puente Alto': [-33.6117, -70.5758], 'La Florida': [-33.5227, -70.5986], 'Ñuñoa': [-33.4569, -70.5975],
+  'Providencia': [-33.4314, -70.6093], 'Las Condes': [-33.4089, -70.5675],
+};
+// Punto de partida de ejemplo: Brillo Hogar sale de su bodega en Rancagua (las demás empresas no marcaron el suyo).
+function puntosPartidaSeed() {
+  return { p1: { lat: -34.158034, lng: -70.732015, referencia: 'Bodega de ejemplo en Rancagua', rendimientoKmL: 9 } };
+}
+
 function reservasSeed() {
   return [
     { id: 'R-1001', clienteId: 'c1', clienteNombre: 'Camila Rojas', servicioId: 's13', prestadorId: 'p3', tecnico: 'Matías Rojas',
-      comuna: 'Rancagua', direccion: 'Av. Ejemplo 123', fecha: diasDesdeHoy(-20), hora: '11:00', monto: 22000, metodo: 'Tarjeta de débito',
+      comuna: 'Rancagua', direccion: 'Av. Ejemplo 123', lat: -34.168012, lng: -70.741035, fecha: diasDesdeHoy(-20), hora: '11:00', monto: 22000, metodo: 'Tarjeta de débito',
       estado: 'Cerrado', codigo: '4821', calificado: true, garantiaVence: diasDesdeHoy(-13),
       historial: [
         { estado: 'Pagado', fecha: momentoHace(22) }, { estado: 'Aceptado', fecha: momentoHace(22, 12) },
@@ -153,7 +164,7 @@ function reservasSeed() {
         { estado: 'Garantía vigente', fecha: momentoHace(20, 13) }, { estado: 'Cerrado', fecha: momentoHace(13), nota: 'Retención liberada al prestador.' }],
       mensajes: [{ autor: 'prestador', texto: '¡Hola Camila! Llegamos a las 11:00 en punto.', fecha: momentoHace(21) }] },
     { id: 'R-1002', clienteId: 'c1', clienteNombre: 'Camila Rojas', servicioId: 's1', prestadorId: 'p1', tecnico: 'Daniela Soto',
-      comuna: 'Machalí', direccion: 'Pasaje Los Aromos 45', fecha: diasDesdeHoy(-3), hora: '09:00', monto: 32000, metodo: 'Tarjeta de crédito',
+      comuna: 'Machalí', direccion: 'Pasaje Los Aromos 45', lat: -34.179204, lng: -70.649118, fecha: diasDesdeHoy(-3), hora: '09:00', monto: 32000, metodo: 'Tarjeta de crédito',
       estado: 'Garantía vigente', codigo: '7390', calificado: false, garantiaVence: diasDesdeHoy(4),
       historial: [
         { estado: 'Pagado', fecha: momentoHace(5) }, { estado: 'Aceptado', fecha: momentoHace(5, 15) },
@@ -163,19 +174,19 @@ function reservasSeed() {
         { autor: 'cliente', texto: '¿Necesitan que tenga algún producto en la casa?', fecha: momentoHace(5, 16) },
         { autor: 'prestador', texto: 'No, llevamos todo. Daniela llegará a las 9:00.', fecha: momentoHace(5, 17) }] },
     { id: 'R-1003', clienteId: 'c2', clienteNombre: 'Pedro Díaz', servicioId: 's2', prestadorId: 'p1', tecnico: null,
-      comuna: 'Rancagua', direccion: 'Calle Ficticia 890, depto 31', fecha: diasDesdeHoy(2), hora: '10:00', monto: 58000, metodo: 'Dinero en cuenta',
+      comuna: 'Rancagua', direccion: 'Calle Ficticia 890, depto 31', lat: -34.174488, lng: -70.753026, fecha: diasDesdeHoy(2), hora: '10:00', monto: 58000, metodo: 'Dinero en cuenta',
       estado: 'Pagado', codigo: '2654', calificado: false,
       historial: [{ estado: 'Pagado', fecha: momentoHace(0, 8) }],
       mensajes: [{ autor: 'cliente', texto: 'Hola, el departamento tiene 3 dormitorios y 2 baños.', fecha: momentoHace(0, 8) }] },
     { id: 'R-1004', clienteId: 'c3', clienteNombre: 'Andrea Vidal', servicioId: 's3', prestadorId: 'p1', tecnico: 'Jorge Muñoz',
-      comuna: 'Graneros', direccion: 'Villa Demo, casa 12', fecha: diasDesdeHoy(1), hora: '15:00', monto: 35000, metodo: 'Tarjeta de crédito',
+      comuna: 'Graneros', direccion: 'Villa Demo, casa 12', lat: -34.066031, lng: -70.729044, fecha: diasDesdeHoy(1), hora: '15:00', monto: 35000, metodo: 'Tarjeta de crédito',
       estado: 'Aceptado', codigo: '9017', calificado: false,
       historial: [{ estado: 'Pagado', fecha: momentoHace(1) }, { estado: 'Aceptado', fecha: momentoHace(1, 11) }],
       mensajes: [
         { autor: 'cliente', texto: 'Mejor escríbeme al [dato de contacto oculto]', fecha: momentoHace(1, 12), marcado: true },
         { autor: 'sistema', texto: 'Por tu seguridad, no se comparten datos de contacto antes del primer servicio. Los pagos fuera de Walvo no tienen garantía.', fecha: momentoHace(1, 12) }] },
     { id: 'R-1005', clienteId: 'c4', clienteNombre: 'Marcela Pinto', servicioId: 's11', prestadorId: 'p6', tecnico: 'Francisca Leiva',
-      comuna: 'Ñuñoa', direccion: 'Av. Demo 1500', fecha: diasDesdeHoy(-4), hora: '18:00', monto: 30000, metodo: 'Tarjeta de crédito',
+      comuna: 'Ñuñoa', direccion: 'Av. Demo 1500', lat: -33.456102, lng: -70.600417, fecha: diasDesdeHoy(-4), hora: '18:00', monto: 30000, metodo: 'Tarjeta de crédito',
       estado: 'En disputa', codigo: '5530', calificado: false, garantiaVence: diasDesdeHoy(3),
       reclamo: { motivo: 'belleza_incompleto', texto: 'El masaje duró 35 minutos en vez de 60.', fecha: momentoHace(3) },
       historial: [
@@ -194,6 +205,9 @@ function reservasSeed() {
       ['R-1012', 'c2', 'Pedro Díaz', 's17', 'p9', 'Tomás Araya', 'Ñuñoa', 4, '17:00', 15000],
     ].map(([id, clienteId, clienteNombre, servicioId, prestadorId, tecnico, comuna, dia, hora, monto], i) => ({
       id, clienteId, clienteNombre, servicioId, prestadorId, tecnico, comuna, direccion: 'Dirección de ejemplo ' + (i + 1),
+      // Punto de ejemplo cerca del centro de la comuna, para que el mapa tenga algo que mostrar.
+      lat: Math.round((CENTRO_EJEMPLO[comuna][0] + 0.004 * ((i % 3) - 1)) * 1e6) / 1e6,
+      lng: Math.round((CENTRO_EJEMPLO[comuna][1] + 0.005 * ((i % 2) ? 1 : -1)) * 1e6) / 1e6,
       fecha: diasDesdeHoy(dia), hora, monto, metodo: 'Tarjeta de crédito', estado: 'Aceptado',
       codigo: String(3100 + i * 137), calificado: false,
       historial: [{ estado: 'Pagado', fecha: momentoHace(1, 9 + i) }, { estado: 'Aceptado', fecha: momentoHace(1, 10 + i), nota: `Técnico asignado: ${tecnico}.` }],

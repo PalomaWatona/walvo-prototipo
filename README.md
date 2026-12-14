@@ -57,8 +57,10 @@ index.html, css/, js/
   js/data.js            datos de ejemplo del prototipo (también generan el seed)
   js/reglas.js          reglas de negocio compartidas: comisión, retención, estados, filtro de contacto
   js/datos.js           capa de datos: Supabase o navegador
+  js/mapa.js            mapa del lugar del servicio y del punto de partida (Leaflet con OpenStreetMap)
   js/app.js             pantallas
   js/config.example.js  plantilla de la configuración de Supabase
+vendor/leaflet/         copia de Leaflet 1.9.4 (licencia BSD-2), para no depender de un CDN
 supabase/
   config.jsonc          configuración de la CLI de Supabase (generada con supabase init)
   migrations/           esquema, seguridad y procesos, en orden
@@ -82,6 +84,25 @@ Las migraciones:
 10. `20261213210000_pago_solo_con_saldo.sql`: los servicios se pagan solo con el saldo en Walvo; `contratar()` rechaza tarjeta de crédito y de débito.
 11. `20261214030000_categorias_reparaciones_armado_fletes.sql`: categorías Reparaciones del hogar, Armado e instalación y Fletes y mudanzas, con sus motivos de garantía (ver abajo).
 12. `20261214040000_veterinaria_y_urgencias.sql`: categoría Veterinaria a domicilio, servicios de urgencia y `procesar_vencimientos()` cada minuto con pg_cron si se puede (ver abajo).
+13. `20261214050000_ubicacion_en_mapa.sql`: punto en el mapa de cada solicitud (`solicitudes.latitud` y `longitud`), punto de partida del prestador (`prestador_ubicaciones`) y `contratar()` con el punto. Si la base tiene los datos de demostración, les pone el punto a las reservas de ejemplo y a Brillo Hogar (ver abajo).
+14. `20261214060000_precio_bencina.sql`: valores del estimado del viaje (`config_viaje`) y precio diario de la bencina 93 desde Bencina en Línea de la CNE (ver abajo).
+
+### Mapa del lugar del servicio
+
+- Al reservar, el cliente toca el mapa donde se hará el servicio, o escribe la dirección y la busca. Se guarda el punto con la dirección. Solo lo ven el cliente, el prestador de esa reserva (y el técnico asignado) y el administrador; ninguna vista pública lo muestra. `tests/sql/mapa.sql` lo revisa.
+- El prestador marca su punto de partida en Mi panel > Punto de partida, y puede indicar el rendimiento de su vehículo (opcional). Cada solicitud le muestra el mapa, la distancia por calle y cuánto costaría la bencina del viaje de ida y vuelta, antes de aceptar. Es una referencia: la distancia por calle se estima como la línea recta por 1,3, y no incluye peajes ni estacionamiento.
+- Proveedores: el mapa es Leaflet con las teselas de OpenStreetMap, y la búsqueda de direcciones usa Nominatim. Ninguno pide clave ni cuenta, pero sus [reglas de uso](https://operations.osmfoundation.org/policies/nominatim/) limitan a una búsqueda por segundo para toda la app, no permiten autocompletar mientras se escribe y piden no enviarles datos personales: la dirección que el cliente busca viaja a sus servidores. `js/mapa.js` busca solo al tocar Buscar, espera un segundo entre búsquedas y guarda los resultados. Para producción con más volumen conviene un proveedor con contrato o clave (Google Maps Platform, Mapbox, MapTiler o LocationIQ) o un Nominatim propio; se cambia en `mapas` de `js/config.js` (ver `js/config.example.js`), y la búsqueda se puede apagar con `buscarDirecciones: false`.
+
+### Precio de la bencina y valores del estimado
+
+- `config_viaje` guarda los valores del estimado: rendimiento por defecto de 10 km por litro (el que se usa si el prestador no indica el suyo), factor de calle 1,3, un precio de respaldo y cuántas horas vale un precio descargado (26). Se cambian en la base, sin tocar código, por ejemplo `update config_viaje set rendimiento_km_l = 11;`.
+- Todos los días a las 11:15 UTC, pg_cron corre `actualizar_precio_bencina()`: entra a la API de la CNE, descarga las estaciones y guarda en `precios_bencina` el promedio de la bencina 93 de cada comuna y del país. Cada intento queda en `precios_bencina_actualizaciones` (solo lo lee el administrador).
+- La app usa el precio de la comuna del servicio; si esa comuna no tiene estaciones, el promedio del país. Si la última descarga tiene más de 26 horas, muestra el último precio guardado y avisa que está desactualizado. Si nunca hubo una descarga, usa el precio de respaldo: $1.510, el promedio de la Región Metropolitana informado a la CNE al 13 de diciembre de 2026.
+- La API de la CNE pide una cuenta gratuita, que no viene en el repositorio. Para activarla, una vez:
+  1. Crea la cuenta en api.cne.cl y revisa sus condiciones de uso.
+  2. Guarda el correo y la clave en Supabase Vault (Project Settings > Vault), con los nombres `cne_email` y `cne_password`, o con SQL: `select vault.create_secret('tu-correo', 'cne_email'); select vault.create_secret('tu-clave', 'cne_password');`.
+  3. Prueba con `select actualizar_precio_bencina();` y revisa `select * from precios_bencina_actualizaciones order by id desc;`.
+- La descarga usa la extensión `http` de Postgres. La migración la activa y les quita a `anon` y `authenticated` el permiso de usar sus funciones, para que nadie haga pedidos a internet desde la base. Si no pudo activarla o programar la tarea (lo dice un aviso en el registro de la migración), actívala en Database > Extensions y ejecuta `select cron.schedule('precio-bencina', '15 11 * * *', 'select public.actualizar_precio_bencina()');`.
 
 ### Saldo en Walvo y recargas
 
@@ -171,7 +192,7 @@ Los técnicos y prestadores independientes también tienen cuenta. Para ver la l
 
 ### Tareas programadas
 
-Las solicitudes que nadie acepta a tiempo se devuelven, y las garantías sin reclamo se cierran, con la función `procesar_vencimientos()`. El administrador la puede correr desde su panel. La migración `20261214040000` intenta activar `pg_cron` y programarla cada minuto, que hace falta para el plazo de 15 minutos de las urgencias. Si no pudo (lo dice un aviso en el registro de la migración, y `select * from cron.job;` no muestra `vencimientos`), activa `pg_cron` en Database > Extensions y ejecuta:
+El precio de la bencina se descarga una vez al día (ver Precio de la bencina, arriba). Las solicitudes que nadie acepta a tiempo se devuelven, y las garantías sin reclamo se cierran, con la función `procesar_vencimientos()`. El administrador la puede correr desde su panel. La migración `20261214040000` intenta activar `pg_cron` y programarla cada minuto, que hace falta para el plazo de 15 minutos de las urgencias. Si no pudo (lo dice un aviso en el registro de la migración, y `select * from cron.job;` no muestra `vencimientos`), activa `pg_cron` en Database > Extensions y ejecuta:
 
 ```sql
 select cron.schedule('vencimientos', '* * * * *', 'select public.procesar_vencimientos()');
@@ -189,6 +210,6 @@ Abre `index.html` en el navegador, o sirve la carpeta con `npx http-server .`. S
 ## Pruebas y seed
 
 - `node --test` corre las pruebas de las reglas (comisión, retención, filtro de datos de contacto, días de garantía, límites de recarga, cargo de servicio y códigos de invitación), de las Edge Functions (también `recarga-webpay`, con un Transbank simulado) y de que las dos páginas carguen los mismos archivos.
-- `tests/sql/correr.sh` aplica todas las migraciones y el seed en un Postgres local temporal (15 o más nuevo, sin Docker) y corre `tests/sql/seguridad.sql`: revisa que nadie escriba a través de las vistas, que nadie lea el código de confirmación cifrado (`solicitudes.codigo_conf_hash`) y que `confirmar_codigo` rechace todo después de 5 códigos equivocados. También corre `tests/sql/cargo_y_referidos.sql`, que prueba el cargo de servicio, las devoluciones y los bonos de Invita y gana, incluidos los intentos de abuso. `seguridad.sql` también corre sobre una base de Supabase con el seed, porque deshace todo al terminar.
+- `tests/sql/correr.sh` aplica todas las migraciones y el seed en un Postgres local temporal (15 o más nuevo, sin Docker) y corre `tests/sql/seguridad.sql`: revisa que nadie escriba a través de las vistas, que nadie lea el código de confirmación cifrado (`solicitudes.codigo_conf_hash`) y que `confirmar_codigo` rechace todo después de 5 códigos equivocados. También corre `tests/sql/cargo_y_referidos.sql`, que prueba el cargo de servicio, las devoluciones y los bonos de Invita y gana, incluidos los intentos de abuso; `tests/sql/urgencias.sql`; `tests/sql/mapa.sql`, que prueba quién ve el punto del mapa; y `tests/sql/bencina.sql`, que prueba la lectura de la respuesta de la CNE con estaciones de ejemplo, el precio de respaldo y el aviso de desactualizado. `seguridad.sql` también corre sobre una base de Supabase con el seed, porque deshace todo al terminar.
 - `solicitudes` se lee columna por columna (todas menos `codigo_conf_hash`, migración `20261214000000`). Si le agregas una columna, dale permiso de lectura a `anon` y `authenticated`, o la app no la podrá leer; `seguridad.sql` avisa si falta.
 - Si cambias `js/data.js`, regenera el seed con `node scripts/generar-seed.mjs`.
