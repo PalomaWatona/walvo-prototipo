@@ -21,6 +21,7 @@ const CATEGORIAS = [
   { id: 'reparaciones', nombre: 'Reparaciones del hogar', icono: '🔧', desc: 'Gasfitería, electricidad, cerrajería, pintura' },
   { id: 'armado', nombre: 'Armado e instalación', icono: '🪛', desc: 'Muebles, cortinas, repisas, TV, aire acondicionado' },
   { id: 'fletes', nombre: 'Fletes y mudanzas', icono: '🚚', desc: 'Traslados pequeños y mudanzas' },
+  { id: 'veterinaria', nombre: 'Veterinaria a domicilio', icono: '🩺', desc: 'Consultas y urgencias veterinarias' },
 ];
 
 const COMUNAS = ['Rancagua', 'Machalí', 'Graneros', 'Puente Alto', 'La Florida', 'Ñuñoa', 'Providencia', 'Las Condes'];
@@ -95,6 +96,9 @@ const SERVICIOS = [
     incluye: ['Café, té y jugos', 'Selección dulce y salada', 'Montaje y retiro', 'Vajilla'] },
   { id: 's17', prestadorId: 'p9', cat: 'eventos', nombre: 'Clase particular de matemáticas', precio: 15000, unidad: 'clase', duracionMin: 60,
     incluye: ['Clase presencial', 'Guía de ejercicios', 'Resumen por correo'] },
+  { id: 's18', prestadorId: 'p7', cat: 'veterinaria', nombre: 'Consulta veterinaria de urgencia a domicilio', precio: 35000, unidad: 'servicio',
+    duracionMin: 60, urgencia: true,
+    incluye: ['Examen clínico completo', 'Primeros auxilios y tratamiento inicial', 'Receta e informe por escrito', 'Derivación a clínica si hace falta'] },
 ];
 
 // Horarios de ejemplo de cada servicio: días de la semana (1 lunes … 7 domingo) y rangos de horas.
@@ -117,6 +121,7 @@ const DISPONIBILIDAD_SEED = [
   ['s15', [1, 2, 3, 4, 5], [['09:00', '13:00']]],
   ['s16', [4, 5, 6], [['08:00', '12:00'], ['15:00', '19:00']]],
   ['s17', [1, 2, 3, 4, 5], [['16:00', '21:00']]],
+  ['s18', [1, 2, 3, 4, 5, 6, 7], [['08:00', '22:00']]],
 ];
 const DIAS_DISPONIBILIDAD_SEED = 28;
 

@@ -96,7 +96,7 @@ update usuarios set es_admin = true where correo = 'admin@walvo.test';
 `);
 
 sql(`insert into comunas (id, nombre, region) values\n${D.COMUNAS.map(c => `  (${CUT[c][0]}, ${q(c)}, ${q(CUT[c][1])})`).join(',\n')};\n`);
-sql(`insert into categorias (nombre, slug, descripcion) values\n${D.CATEGORIAS.map(c => `  (${q(c.nombre)}, ${q(c.id)}, ${q(c.desc)})`).join(',\n')};\n`);
+sql(`insert into categorias (nombre, slug, descripcion, permite_urgencia) values\n${D.CATEGORIAS.map(c => `  (${q(c.nombre)}, ${q(c.id)}, ${q(c.desc)}, ${REGLAS.URGENCIA.categorias.includes(c.id)})`).join(',\n')};\n`);
 
 const cat = id => `(select id from categorias where slug = ${q(id)})`;
 
@@ -122,8 +122,8 @@ const catsDe = p => [...new Set(D.SERVICIOS.filter(s => s.prestadorId === p).map
 sql(`insert into prestador_categorias (prestador_id, categoria_id)\nselect p, c from (values\n${D.PRESTADORES.flatMap(p => catsDe(p.id).map(c => `  (${q(pid(p.id))}::uuid, ${cat(c)})`)).join(',\n')}\n) as v (p, c);\n`);
 
 sql('-- Catálogo');
-sql(`insert into servicios (id, prestador_id, categoria_id, nombre, incluye, precio_clp, unidad, duracion_min) values\n${D.SERVICIOS.map(s =>
-  `  (${q(sid(s.id))}, ${q(pid(s.prestadorId))}, ${cat(s.cat)}, ${q(s.nombre)}, ${q(s.incluye.join('\n'))}, ${s.precio}, ${q(s.unidad)}, ${s.duracionMin})`).join(',\n')};\n`);
+sql(`insert into servicios (id, prestador_id, categoria_id, nombre, incluye, precio_clp, unidad, duracion_min, urgencia) values\n${D.SERVICIOS.map(s =>
+  `  (${q(sid(s.id))}, ${q(pid(s.prestadorId))}, ${cat(s.cat)}, ${q(s.nombre)}, ${q(s.incluye.join('\n'))}, ${s.precio}, ${q(s.unidad)}, ${s.duracionMin}, ${!!s.urgencia})`).join(',\n')};\n`);
 
 // Solicitudes: las del prototipo y, por cada reseña, el servicio cerrado que la respalda.
 const solicitudes = D.reservasSeed().map(r => ({ ...r, uid: uuid('solicitud:' + r.id) }));

@@ -77,6 +77,23 @@ const REGLAS = (() => {
   const ANTICIPACION_HORAS = 2;         // no se contrata con menos de 2 horas de anticipación
   const CARGO_CANCELACION_TARDIA = 0.5; // se cobra la mitad si cancela con menos de 24 horas
 
+  /* ---------- servicios de urgencia ----------
+     Debe calzar con contratar() en supabase/migrations/20261214040000_veterinaria_y_urgencias.sql
+     (lo revisa tests/reglas.test.js). El prestador marca un servicio como de urgencia, solo en las
+     categorías que lo permiten. Ese servicio se contrata desde 30 minutos antes. Si se contrata para
+     las próximas 2 horas, el prestador tiene 15 minutos para aceptar; si no, el pago vuelve al saldo. */
+  const URGENCIA = { anticipacionMin: 30, minutosParaAceptar: 15, ventanaHoras: 2,
+    categorias: ['veterinaria', 'reparaciones', 'auto'] };
+  // Minutos de anticipación con que se puede contratar un servicio.
+  const anticipacionMin = urgente => urgente ? URGENCIA.anticipacionMin : ANTICIPACION_HORAS * 60;
+  // Hasta cuándo tiene el prestador para aceptar (milisegundos desde 1970), contado desde que se paga.
+  function aceptaAntesDe(pagadoEn, inicio, urgente) {
+    const pago = new Date(pagadoEn).getTime(), ini = new Date(inicio).getTime();
+    return urgente && ini < pago + URGENCIA.ventanaHoras * 3600e3
+      ? pago + URGENCIA.minutosParaAceptar * 60e3
+      : pago + HORAS_PARA_ACEPTAR * 3600e3;
+  }
+
   const minutos = hhmm => { const [h, m] = String(hhmm).split(':').map(Number); return h * 60 + (m || 0); };
   const hhmm = min => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 
@@ -184,6 +201,13 @@ const REGLAS = (() => {
       { codigo: 'fletes_inmueble', texto: 'Dañaron paredes, puertas, pisos o escaleras al cargar o descargar' },
       { codigo: 'fletes_tiempo', texto: 'Llegaron con mucho retraso o no cumplieron el horario acordado' },
     ],
+    veterinaria: [
+      { codigo: 'veterinaria_incompleto', texto: 'No se hizo todo lo que incluía la consulta' },
+      { codigo: 'veterinaria_retraso', texto: 'Llegaron con mucho retraso a la hora acordada' },
+      { codigo: 'veterinaria_salud', texto: 'Mi mascota quedó con una herida o malestar por la atención' },
+      { codigo: 'veterinaria_medicamento', texto: 'Hubo un error en un medicamento, su dosis o un procedimiento' },
+      { codigo: 'veterinaria_documentos', texto: 'No me entregaron la receta, el informe o el comprobante' },
+    ],
   };
 
   /* ---------- saldo en Walvo ---------- */
@@ -210,6 +234,7 @@ const REGLAS = (() => {
 
   return { COMISION, RETENCION, DIAS_GARANTIA, INTENTOS_CODIGO, HORAS_PARA_ACEPTAR, OCULTO, UNIDADES, ESTADOS,
     PASO_MIN, DURACION_POR_DEFECTO, ANTICIPACION_HORAS, CARGO_CANCELACION_TARDIA,
+    URGENCIA, anticipacionMin, aceptaAntesDe,
     desglose, contieneContacto, ocultarContacto, promedio,
     minutos, hhmm, unirRangos, restarRango, horasDeInicio, cargoCancelacion,
     MOTIVOS_GARANTIA, motivosDe, textoMotivo,
