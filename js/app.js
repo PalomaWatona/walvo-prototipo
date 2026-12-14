@@ -112,9 +112,15 @@ const notaRating = p => p.resenas
   ? `<span class="rating"><span class="star">★</span> ${dec(p.rating)} <span>(${p.resenas} reseña${p.resenas === 1 ? '' : 's'})</span></span>`
   : '<span class="rating"><span>Nuevo en Walvo</span></span>';
 
-function tarjetaServicio(s) {
+// Con «panel», la tarjeta es de la vista del prestador: al tocarla se elige el servicio para editarlo, en vez de abrir la ficha.
+// (Se revisa que sea un objeto porque .map(tarjetaServicio) pasa el índice como segundo argumento.)
+function tarjetaServicio(s, panel) {
   const p = prestador(s.prestadorId), c = categoria(s.cat);
-  return `<a class="card svc" href="#/servicio/${s.id}">
+  const enPanel = !!panel && typeof panel === 'object';
+  const abrir = enPanel
+    ? `<a class="card svc${panel.elegido ? ' elegido' : ''}" href="#/panel/servicios" data-action="elegir-servicio" data-servicio="${esc(s.id)}" aria-pressed="${!!panel.elegido}" title="Editar este servicio">`
+    : `<a class="card svc" href="#/servicio/${s.id}">`;
+  return `${abrir}
     <span class="svc-cat" ${tinte(c.id)}>${ico(c.id)} ${esc(c.nombre)}</span>
     <span class="svc-body">
       <span class="title">${esc(s.nombre)}</span>
@@ -956,13 +962,29 @@ function panelServicios(p) {
   const cats = CATEGORIAS.filter(c => p.categorias.includes(c.id));
   const catsUrgencia = cats.filter(c => c.urgencia);
   const diasCon = id => Object.keys(HORARIOS[id] || {}).length;
-  const lista = propios.length ? `<div class="grid cols-3">${propios.map(s => `<div>${tarjetaServicio(s)}
+  const lista = propios.length ? `<p class="muted small" style="margin:0 0 14px">Elige un servicio para editar su nombre, precio, unidad de cobro, duración o lo que incluye.</p>
+    <div class="grid cols-3">${propios.map(s => `<div>${tarjetaServicio(s, { elegido: panelServicios.elegido === s.id })}
     <div class="btn-row" style="margin-top:8px;align-items:center">${s.activo === false ? '<span class="badge warn">Pausado</span>' : '<span class="badge ok">Publicado</span>'}
+    <button class="btn sm" data-action="elegir-servicio" data-servicio="${s.id}" aria-expanded="${panelServicios.elegido === s.id}">Editar</button>
     <button class="btn sm" data-action="servicio-activo" data-servicio="${s.id}" data-activo="${s.activo === false ? '1' : '0'}">${s.activo === false ? 'Volver a publicar' : 'Pausar'}</button>
     <button class="btn sm" data-action="editar-horarios" data-servicio="${s.id}" aria-expanded="${panelServicios.editando === s.id}">${ico('cal')} Horarios</button></div>
     ${permiteUrgencia(s.cat) || s.urgencia ? `<label class="check plain small" style="margin-top:8px"><input type="checkbox" data-action="servicio-urgencia" data-servicio="${s.id}" data-urgencia="${s.urgencia ? '0' : '1'}"${s.urgencia ? ' checked' : ''}> Es un servicio de urgencia</label>` : ''}
     <p class="small ${diasCon(s.id) ? 'muted' : 'warn-text'}" style="margin:6px 0 0">${diasCon(s.id) ? `Atiende ${diasCon(s.id)} día${diasCon(s.id) === 1 ? '' : 's'} desde hoy` : 'Sin horarios: los clientes no lo pueden contratar'}</p></div>`).join('')}</div>`
     : '<p class="muted">Todavía no tienes servicios publicados.</p>';
+  const elegido = propios.find(s => s.id === panelServicios.elegido);
+  const datosServicio = elegido ? `<form class="card" data-form="editar-servicio" data-servicio="${elegido.id}" style="margin-top:24px;max-width:780px">
+    <h2>Editar ${esc(elegido.nombre)}</h2>
+    <p class="muted small">Categoría: <strong>${esc(categoria(elegido.cat).nombre)}</strong>. La categoría no se cambia; para ofrecer algo en otra categoría, agrega un servicio nuevo. Los pedidos que ya están pagados mantienen el precio con que se contrataron.</p>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 12px">
+      <label class="field"><span>Nombre del servicio</span><input name="nombre" required minlength="3" maxlength="120" value="${esc(elegido.nombre)}"></label>
+      <label class="field"><span>Precio fijo (CLP)</span><input name="precio" type="number" required min="${REGLAS.PRECIO_MIN}" step="1" inputmode="numeric" value="${elegido.precio}"></label>
+      <label class="field"><span>Unidad de cobro</span><select name="unidad">${Object.entries(REGLAS.UNIDADES).map(([k, v]) => `<option value="${k}"${k === elegido.unidad ? ' selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label class="field"><span>Duración aproximada (minutos)</span><input name="duracion" type="number" min="15" max="1440" step="15" inputmode="numeric" value="${elegido.duracionMin ?? ''}"></label>
+    </div>
+    <p class="muted small" style="margin:-4px 0 12px">Si cambias la duración, tus reservas que vienen ocupan tu calendario con la duración nueva.</p>
+    <label class="field"><span>Qué incluye, una línea por ítem</span><textarea name="incluye" required>${esc((elegido.incluye || []).join('\n'))}</textarea></label>
+    <div class="btn-row" style="margin-top:16px"><button class="btn primary">Guardar cambios</button>
+    <button type="button" class="btn" data-action="elegir-servicio" data-servicio="${elegido.id}">Cerrar sin guardar</button></div></form>` : '';
   const editado = propios.find(s => s.id === panelServicios.editando);
   const edicion = editado ? `<form class="card" data-form="horarios" data-servicio="${editado.id}" style="margin-top:24px;max-width:780px">
     <h2>Horarios de ${esc(editado.nombre)}</h2>
@@ -988,7 +1010,7 @@ function panelServicios(p) {
       ${editorAgenda('nuevo')}</div>
     <button class="btn primary">Publicar servicio</button></form>`
     : '<div class="note warn" style="margin-top:18px">Tu perfil no tiene categorías aprobadas. Escríbele a Walvo para revisarlas.</div>';
-  return lista + edicion + form;
+  return lista + datosServicio + edicion + form;
 }
 
 /* ---------- administración ---------- */
@@ -1277,13 +1299,23 @@ const ACCIONES = {
     return NADA;
   },
   'registro-prestador'() { abrirLogin('registrar', 'prestador'); return NADA; },
+  // Elegir un servicio en «Mis servicios» abre su edición; tocarlo de nuevo la cierra. Se edita uno a la vez.
+  'elegir-servicio'(el) {
+    const id = el.dataset.servicio;
+    panelServicios.elegido = panelServicios.elegido === id ? null : id;
+    if (panelServicios.elegido && panelServicios.editando) { delete AGENDAS[panelServicios.editando]; panelServicios.editando = null; }
+    render();
+    if (panelServicios.elegido) $(`form[data-form="editar-servicio"]`)?.scrollIntoView({ block: 'start' });
+    return NADA;
+  },
   'editar-horarios'(el) {
     const id = el.dataset.servicio;
+    panelServicios.elegido = null;
     if (panelServicios.editando && panelServicios.editando !== id) delete AGENDAS[panelServicios.editando];
     panelServicios.editando = panelServicios.editando === id ? null : id;
     if (!panelServicios.editando) delete AGENDAS[id];
     render();
-    if (panelServicios.editando) $(`form[data-servicio="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'start' });
+    if (panelServicios.editando) $(`form[data-form="horarios"][data-servicio="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'start' });
     return NADA;
   },
   async 'servicio-urgencia'(el) {
@@ -1463,6 +1495,11 @@ const FORMULARIOS = {
       urgencia: !!d.urgencia }, horarios);
     delete AGENDAS.nuevo;
     toast('Servicio publicado con sus horarios');
+  },
+  async 'editar-servicio'(f, d) {
+    await Datos.editarServicio(f.dataset.servicio, d);
+    panelServicios.elegido = null;
+    toast('Cambios guardados');
   },
   async horarios(f, d) {
     const id = f.dataset.servicio;

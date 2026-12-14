@@ -157,9 +157,29 @@ values ((select prestador from pruebas.datos), (select categoria from pruebas.da
 update servicios set activo = true, precio_clp = 16000 where nombre = 'Servicio de prueba de permisos';
 select pruebas.exigir('prestador crea y publica su servicio', exists (
   select 1 from servicios where nombre = 'Servicio de prueba de permisos' and activo and precio_clp = 16000));
+-- Editar el servicio desde su vista: lo mismo que manda editarServicio en js/datos.js.
+update servicios set nombre = 'Servicio de prueba de permisos (editado)', incluye = E'Uno\nDos', precio_clp = 17000,
+       unidad = 'unidad', duracion_min = 90
+ where nombre = 'Servicio de prueba de permisos';
+select pruebas.exigir('prestador edita nombre, incluye, precio, unidad y duración de su servicio', exists (
+  select 1 from servicios where nombre = 'Servicio de prueba de permisos (editado)' and incluye = E'Uno\nDos'
+     and precio_clp = 17000 and unidad = 'unidad' and duracion_min = 90));
+update servicios set nombre = 'Servicio de prueba de permisos' where nombre = 'Servicio de prueba de permisos (editado)';
+-- Un servicio de otro prestador: la política no deja tocar ninguna fila (la app lo avisa como error).
+with editados as (
+  update servicios set nombre = 'Editado por otro prestador', precio_clp = 1000
+   where prestador_id <> (select prestador from pruebas.datos) returning 1)
+select pruebas.exigir('prestador no edita servicios de otro prestador', count(*) = 0) from editados;
 select pruebas.debe_fallar('prestador cambia de dueño un servicio',
   $q$update servicios set prestador_id = gen_random_uuid() where nombre = 'Servicio de prueba de permisos'$q$);
 select pruebas.debe_fallar('prestador borra un servicio', $q$delete from servicios where nombre = 'Servicio de prueba de permisos'$q$);
+reset role;
+select pruebas.exigir('los servicios de otros prestadores quedan como estaban', not exists (
+  select 1 from servicios where nombre = 'Editado por otro prestador')
+  and exists (select 1 from servicios where prestador_id <> (select prestador from pruebas.datos) and activo));
+set local role authenticated;
+select set_config('request.jwt.claims',
+  json_build_object('sub', (select prestador_usuario from pruebas.datos), 'role', 'authenticated')::text, true);
 select pruebas.debe_fallar('prestador se aprueba solo', $q$update prestadores set estado_verificacion = 'aprobado'$q$);
 select pruebas.debe_fallar('prestador cambia su calificación', $q$update prestadores set calificacion_prom = 5$q$);
 select pruebas.debe_fallar('prestador cambia una liquidación', $q$update liquidaciones set monto_clp = 1$q$);
