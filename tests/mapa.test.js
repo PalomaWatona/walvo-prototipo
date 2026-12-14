@@ -124,3 +124,28 @@ test('mapa: una búsqueda ya hecha no vuelve a consultar el servicio', async () 
   await MAPA.buscar('Avenida Brasil 1050', 'Rancagua');
   assert.equal(pedidos.length, 1);
 });
+
+test('mapa: si la calle no lleva "Pasaje" en el mapa, la busca sin el tipo de vía', async () => {
+  const { MAPA } = cargar(() => []);
+  assert.equal(MAPA.sinTipoDeVia('pasaje rio longavi 445'), 'rio longavi 445');
+  assert.equal(MAPA.sinTipoDeVia('Calle Los Aromos 12'), 'Los Aromos 12');
+  assert.equal(MAPA.sinTipoDeVia('Avenida Brasil 1050'), 'Avenida Brasil 1050', 'las avenidas suelen llevar "Avenida" en el nombre');
+  assert.equal(MAPA.sinTipoDeVia('Calle 5 Norte 123'), 'Calle 5 Norte 123', 'calle con número en el nombre');
+  assert.equal(MAPA.sinTipoDeVia('Pasajeros 12'), 'Pasajeros 12');
+  const qs = [...MAPA.consultasPara('pasaje rio longavi 445, Rengo', 'Rancagua')].map(q => q.q);
+  assert.ok(qs.includes('rio longavi 445, Rengo, Chile'));
+  assert.equal(qs.at(-1), 'rio longavi, Rengo, Chile', 'la última opción es la calle sola, sin tipo de vía');
+  // El mapa la tiene como "Río Longaví" con su número: la encuentra exacta, sin tildes ni "pasaje".
+  const casa = lugar(-34.4061, -70.8612, { road: 'Río Longaví', house_number: '445', town: 'Rengo' });
+  const buscador = cargar(p => (p.q === 'rio longavi 445, Rengo, Chile' ? [casa] : []));
+  const r = await buscador.MAPA.buscar('pasaje rio longavi 445, Rengo', 'Rancagua');
+  assert.equal(r.texto, 'Río Longaví 445');
+  assert.equal(r.detalle, 'Rengo');
+  assert.equal(r.aproximado, false);
+  // Sin el número en el mapa, queda la calle, aproximada.
+  const calle = lugar(-34.4063, -70.8610, { road: 'Río Longaví', town: 'Rengo' });
+  const solo = cargar(p => (p.q === 'rio longavi, Rengo, Chile' ? [calle] : []));
+  const r2 = await solo.MAPA.buscar('pasaje rio longavi 445, Rengo', 'Rancagua');
+  assert.equal(r2.aproximado, true);
+  assert.equal(solo.pedidos.length, 5);
+});

@@ -105,6 +105,11 @@ const MAPA = (() => {
     const [calle, ...resto] = t.split(',');
     return [calle.replace(/\s+\d+\s*[a-z]?(\s*-\s*\d+)?\s*$/i, '').trim(), ...resto.map(x => x.trim())].filter(Boolean).join(', ');
   }
+  // La calle sin "Pasaje" ni "Calle" adelante: en el mapa muchas se llaman solo "Río Longaví" (las avenidas sí suelen llevar "Avenida").
+  // Solo si después viene una palabra: "Calle 5 Norte" queda igual.
+  function sinTipoDeVia(t) {
+    return t.replace(/^(pasaje|calle)\s+(?=[a-záéíóúñü])/i, '');
+  }
   // Cuadro de unos 15 km alrededor de la comuna: los resultados cercanos salen primero (no excluye los demás).
   function cuadro(comuna) {
     const c = CENTROS[comuna];
@@ -124,10 +129,14 @@ const MAPA = (() => {
     else if (comuna) lista.push({ ...base, street: t, city: comuna, country: 'Chile' });
     if (comuna) lista.push({ ...base, q: `${t}, ${comuna}, Chile` });
     if (!conLugar) lista.push({ ...base, q: `${t}, Chile` });            // la dirección está en otra comuna
+    // Lo mismo sin el tipo de vía, por si en el mapa la calle no lo lleva en el nombre.
+    const lugar = conLugar ? '' : comuna;
+    const sinTipo = sinTipoDeVia(t);
+    if (sinTipo !== t) lista.push({ ...base, q: [sinTipo, lugar, 'Chile'].filter(Boolean).join(', ') });
     // Si el número no está en el mapa, al menos la calle: el punto queda aproximado y se avisa.
-    const calle = sinNumero(t);
-    if (calle && calle !== t) {
-      lista.push({ ...base, q: [calle, conLugar ? '' : comuna, 'Chile'].filter(Boolean).join(', '), aproximado: '1' });
+    for (const variante of [t, sinTipo]) {
+      const calle = sinNumero(variante);
+      if (calle && calle !== variante) lista.push({ ...base, q: [calle, lugar, 'Chile'].filter(Boolean).join(', '), aproximado: '1' });
     }
     // Sin repetir la misma consulta.
     const vistas = new Set();
@@ -335,5 +344,5 @@ const MAPA = (() => {
   const enlaceRuta = (lat, lng) => `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
 
   return { disponible, buscadorActivo, montar, buscar, describir, enlaceOSM, enlaceRuta, CENTROS,
-    limpiarDireccion, consultasPara };
+    limpiarDireccion, sinTipoDeVia, consultasPara };
 })();
