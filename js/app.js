@@ -45,7 +45,8 @@ const CUENTA_WALVO = [
   ['Titular', '[Razón social de Walvo]'], ['RUT', '[RUT de Walvo]'], ['Correo para el comprobante', '[Correo de Walvo]'],
 ];
 const ESTADO_RECARGA = { pendiente: ['warn', 'Por confirmar'], aprobada: ['ok', 'Aprobada'], rechazada: ['bad', 'Rechazada'], anulada: ['', 'Anulada'] };
-const TIPO_MOVIMIENTO = { recarga: 'Recarga', pago_servicio: 'Pago de un servicio', devolucion: 'Devolución', abono_garantia: 'Garantía Walvo' };
+const TIPO_MOVIMIENTO = { recarga: 'Recarga', pago_servicio: 'Pago de un servicio', devolucion: 'Devolución', abono_garantia: 'Garantía Walvo',
+  bono_referido: 'Bono por invitar', bono_bienvenida: 'Bono de bienvenida' };
 
 /* ---------- íconos (trazos propios, 24 × 24) ---------- */
 const ICO = {
@@ -337,7 +338,8 @@ function vistaServicio(id) {
     <aside class="ticket sticky">
       <div class="ticket-top">
         <span class="muted small">Precio fijo, ${esc(unidadTexto(s))}</span>
-        <div class="price-big" style="margin:6px 0 20px">${fmt(s.precio)}</div>
+        <div class="price-big" style="margin:6px 0 ${CONFIG.cargoServicio ? 4 : 20}px">${fmt(s.precio)}</div>
+        ${CONFIG.cargoServicio ? `<p class="muted small" style="margin:0 0 20px">Más ${fmt(CONFIG.cargoServicio)} de cargo de servicio de Walvo al pagar. Total: ${fmt(REGLAS.totalAPagar(s.precio, CONFIG.cargoServicio))}.</p>` : ''}
         ${formulario}
       </div>
       <div class="ticket-cut"></div>
@@ -425,6 +427,7 @@ function vistaSaldo(q) {
         <label class="field"><span>Titular de la cuenta desde la que transferiste</span><input name="referencia" required maxlength="200" value="${esc(SESION.usuario.nombre)}"></label>
         <button class="btn">Ya transferí, avisar a Walvo</button></form></div>
   </div>
+  ${bloqueInvitaciones()}
   <h2 class="group-title">Movimientos</h2>
   ${BILLETERA.movimientos.length ? `<div class="card table-wrap"><table class="data"><thead><tr><th>Fecha</th><th>Movimiento</th><th>Detalle</th><th class="r">Monto</th><th class="r">Saldo</th></tr></thead><tbody>
     ${BILLETERA.movimientos.map(m => { const r = m.solicitudId && pedidoDe(m.solicitudId);
@@ -438,6 +441,35 @@ function vistaSaldo(q) {
         <td><span class="badge ${cls}">${txt}</span></td><td class="r num">${fmt(x.monto)}</td></tr>`; }).join('')}
     </tbody></table></div>` : '<p class="muted">Todavía no has recargado.</p>'}
   <p class="muted small" style="margin-top:16px">El saldo no genera intereses y no se transfiere a otras personas. Solo se usa para pagar servicios en Walvo (términos, sección 16).</p>`;
+}
+
+/* ---------- invita y gana (dentro de Mi saldo) ---------- */
+const ESTADO_INVITADO = { pendiente: ['info', 'Falta su primer servicio'], premiado: ['ok', 'Bono abonado'], anulado: ['bad', 'Sin bono'], vencido: ['', 'Se venció el plazo'] };
+const fechaCorta = f => f ? new Date(f).toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '';
+function bloqueInvitaciones() {
+  // Solo con Supabase: el programa necesita cuentas de verdad para evitar invitaciones a uno mismo.
+  if (!enNube() || !CONFIG.referidosActivos || !INVITACIONES.disponible || S.rol !== 'cliente') return '';
+  const I = INVITACIONES, C = CONFIG;
+  const enlace = urlDelSitio() + '?invita=' + encodeURIComponent(I.codigo);
+  const yo = I.invitadoPor;
+  const deQuien = yo ? `<div class="note ${ESTADO_INVITADO[yo.estado]?.[0] || ''}" style="margin-top:14px">Te invitó ${esc(yo.nombre)}. ${
+      yo.estado === 'premiado' ? `Ya recibiste tus ${fmt(yo.bono)} de bienvenida.`
+      : yo.estado === 'pendiente' ? `Recibes ${fmt(C.bonoReferido)} de saldo cuando termine tu primer servicio de ${fmt(C.pedidoMinimo)} o más, si lo contratas antes del ${fechaCorta(yo.vence)}.`
+      : yo.estado === 'vencido' ? 'El plazo para tu primer servicio con bono ya pasó.' : 'Esta invitación no dio bono.'}</div>`
+    : I.puedeIngresar ? `<form data-form="usar-codigo" style="margin-top:14px;display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap">
+        <label class="field" style="margin:0;flex:1;min-width:160px"><span>¿Te invitó alguien? Escribe su código</span>
+          <input name="codigo" required maxlength="6" autocomplete="off" style="text-transform:uppercase" value="${esc(codigoGuardado())}"></label>
+        <button class="btn">Usar código</button></form>` : '';
+  const lista = I.invitados.length ? `<div class="table-wrap" style="margin-top:14px"><table class="data"><thead><tr><th>Invitado</th><th>Desde</th><th>Estado</th></tr></thead><tbody>
+      ${I.invitados.map(x => { const [cls, txt] = ESTADO_INVITADO[x.estado] || ['', x.estado];
+        return `<tr><td>${esc(x.nombre)}</td><td>${fechaCorta(x.fecha)}</td><td><span class="badge ${cls}">${txt}${x.estado === 'premiado' && x.bono ? `: ${fmt(x.bono)}` : ''}</span>${x.detalle ? `<br><span class="muted small">${esc(x.detalle)}</span>` : ''}</td></tr>`; }).join('')}
+    </tbody></table></div>` : '';
+  return `<div class="card" style="margin-top:16px"><h2>Invita y gana</h2>
+    <p class="muted small">Comparte tu código. Cuando la persona que invitas termina su primer servicio de ${fmt(C.pedidoMinimo)} o más, pagado con saldo, tú recibes ${fmt(C.bonoReferente)} y ella ${fmt(C.bonoReferido)} de saldo en Walvo. Tiene ${C.diasVigencia} días para hacerlo. El bono solo sirve para pagar servicios y no se puede retirar.</p>
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="muted small">Tu código</span><strong class="num" style="font-size:1.4rem;letter-spacing:.15em">${esc(I.codigo)}</strong></div>
+    <label class="field" style="margin-top:10px"><span>Tu enlace para invitar</span><input readonly id="enlace-invitacion" value="${esc(enlace)}" onclick="this.select()"></label>
+    <button type="button" class="btn sm" data-action="copiar-invitacion">Copiar enlace</button>
+    ${deQuien}${lista}</div>`;
 }
 
 /* ---------- detalle de una reserva (los tres roles) ---------- */
@@ -456,8 +488,8 @@ function estadoDinero(r) {
       return ['warn', `${fmt(r.historial.some(h => h.estado === 'Confirmado') ? d.retencion : r.monto)} retenidos mientras Walvo revisa el reclamo.`];
     default:
       return r.cargoCancelacion
-        ? ['warn', `Cancelado con menos de 24 horas de anticipación: se devolvieron ${fmt(r.monto - r.cargoCancelacion)} ${r.pagoConSaldo ? 'al saldo en Walvo del cliente' : 'al cliente'} y se cobraron ${fmt(r.cargoCancelacion)} por cancelación tardía, que van al prestador descontada la comisión.`]
-        : ['bad', `Se devolvieron ${fmt(r.monto)} ${r.pagoConSaldo ? 'al saldo en Walvo del cliente' : 'al medio de pago del cliente'}.`];
+        ? ['warn', `Cancelado con menos de 24 horas de anticipación: se devolvieron ${fmt(r.monto - r.cargoCancelacion)} ${r.pagoConSaldo ? 'al saldo en Walvo del cliente' : 'al cliente'} y se cobraron ${fmt(r.cargoCancelacion)} por cancelación tardía, que van al prestador descontada la comisión.${r.cargoServicio ? ` El cargo de servicio de ${fmt(r.cargoServicio)} no se devuelve.` : ''}`]
+        : ['bad', `Se devolvieron ${fmt(r.monto + (r.cargoServicio || 0))} ${r.pagoConSaldo ? 'al saldo en Walvo del cliente' : 'al medio de pago del cliente'}${r.cargoServicio ? ', incluido el cargo de servicio' : ''}.`];
   }
 }
 
@@ -620,7 +652,8 @@ function vistaReserva(id) {
           <span class="muted small">Comprobante del pedido ${esc(r.numero)}</span>
           <h2 style="margin:4px 0 14px">Tu dinero</h2>
           <div class="note ${tipo}" style="margin-bottom:12px">${textoDinero}</div>
-          <div class="ticket-row"><span>Pagado con ${esc(r.metodo.toLowerCase())}</span><strong>${fmt(d.monto)}</strong></div>
+          ${r.cargoServicio && S.rol !== 'prestador' ? `<div class="ticket-row"><span class="muted">Cargo de servicio Walvo, pagado aparte por el cliente</span><span class="num">${fmt(r.cargoServicio)}</span></div>` : ''}
+          <div class="ticket-row"><span>${r.cargoServicio && S.rol !== 'prestador' ? 'Precio del servicio, pagado' : 'Pagado'} con ${esc(r.metodo.toLowerCase())}</span><strong>${fmt(d.monto)}</strong></div>
           <div class="ticket-row"><span class="muted">Comisión Walvo (${COMISION * 100} %)</span><span class="num">−${fmt(d.comision)}</span></div>
           <div class="ticket-row"><span class="muted">Garantía retenida (${RETENCION * 100} %)</span><span class="num">−${fmt(d.retencion)}</span></div>
           <div class="ticket-row total"><span>Para el prestador</span><strong>${fmt(d.neto)}</strong></div>
@@ -866,11 +899,15 @@ function vistaAdmin(tab) {
     const validas = R.filter(r => !['Rechazado', 'Vencido', 'Cancelado', 'Reembolsado'].includes(r.estado));
     const gmv = validas.reduce((a, r) => a + r.monto, 0);
     const comision = R.filter(r => ['Garantía vigente', 'Cerrado', 'En disputa'].includes(r.estado)).reduce((a, r) => a + desgloseDe(r).comision, 0);
+    // Cargos de servicio que Walvo se queda: todo pedido pagado que no terminó en devolución completa.
+    const cargos = R.filter(r => !['Rechazado', 'Vencido', 'Reembolsado'].includes(r.estado) && !(r.estado === 'Cancelado' && !r.cargoCancelacion))
+      .reduce((a, r) => a + (r.cargoServicio || 0), 0);
     const marcados = R.reduce((a, r) => a + r.mensajes.filter(m => m.marcado).length, 0);
     const prom = REGLAS.promedio(S.resenas.map(r => r.puntaje));
     cuerpo = `<div class="kpis">
       <div class="kpi hi"><div class="v">${fmt(gmv)}</div><div class="l">Monto pagado en la app</div></div>
       <div class="kpi"><div class="v">${fmt(comision)}</div><div class="l">Comisiones ganadas</div></div>
+      <div class="kpi"><div class="v">${fmt(cargos)}</div><div class="l">Cargos de servicio</div></div>
       <div class="kpi"><div class="v">${R.length}</div><div class="l">Servicios contratados</div></div>
       <div class="kpi"><div class="v">${PRESTADORES.filter(p => p.estado === 'aprobado').length}</div><div class="l">Prestadores verificados</div></div>
       <div class="kpi"><div class="v">${dec(prom)} ★</div><div class="l">Calificación promedio</div></div>
@@ -1010,17 +1047,22 @@ function render() {
 /* ---------- pago (modal) ---------- */
 function abrirPago(datos) {
   const s = servicio(datos.servicioId), p = prestador(s.prestadorId);
-  const alcanza = REGLAS.saldoAlcanza(BILLETERA.saldo, s.precio);
+  const cargo = CONFIG.cargoServicio, total = REGLAS.totalAPagar(s.precio, cargo);
+  const alcanza = REGLAS.saldoAlcanza(BILLETERA.saldo, total);
   const m = $('#modal');
   m.innerHTML = `<form class="modal-body" data-form="pagar" method="dialog">
     <div class="modal-head"><h2 style="margin:0">Pagar servicio</h2><button type="button" class="icon-btn" data-action="cerrar-modal" aria-label="Cerrar">${ico('x')}</button></div>
     <dl class="kv" style="margin-bottom:18px"><dt>Servicio</dt><dd>${esc(s.nombre)}</dd><dt>Prestador</dt><dd>${esc(p.nombre)}</dd>
       <dt>Cuándo</dt><dd>${fFecha(datos.fecha)} a las ${datos.hora}</dd><dt>Dónde</dt><dd>${esc(datos.direccion)}, ${esc(datos.comuna)}</dd></dl>
+    ${cargo ? `<div style="margin-bottom:14px"><div class="ticket-row"><span>Precio del servicio</span><span class="num">${fmt(s.precio)}</span></div>
+      <div class="ticket-row"><span>Cargo de servicio Walvo</span><span class="num">${fmt(cargo)}</span></div>
+      <div class="ticket-row total"><span>Total a pagar</span><strong>${fmt(total)}</strong></div>
+      <p class="muted small" style="margin:6px 0 0">El cargo de servicio es de Walvo y no se descuenta al prestador. Se devuelve junto con el precio si el pedido se rechaza, vence o se cancela a tiempo.</p></div>` : ''}
     <input type="hidden" name="metodo" value="${REGLAS.PAGO_CON_SALDO}">
     <div class="saldo-mini" style="margin-bottom:12px"><span>Pagas con tu saldo en Walvo</span><strong>${fmt(BILLETERA.saldo)}</strong></div>
-    ${alcanza ? '' : `<p class="small" style="margin:0 0 10px">Tu saldo no alcanza para este servicio: te faltan ${fmt(s.precio - BILLETERA.saldo)}. <a href="#/saldo" data-action="ir-saldo">Recarga tu saldo</a> por transferencia o con Webpay.</p>`}
+    ${alcanza ? '' : `<p class="small" style="margin:0 0 10px">Tu saldo no alcanza para este servicio: te faltan ${fmt(total - BILLETERA.saldo)}. <a href="#/saldo" data-action="ir-saldo">Recarga tu saldo</a> por transferencia o con Webpay.</p>`}
     <div class="note" style="margin:14px 0 18px;display:flex;gap:10px">${ico('lock')}<span>El monto se descuenta de tu saldo en Walvo y queda en custodia hasta que entregues tu código. Si el servicio se cancela o no se acepta, vuelve a tu saldo.</span></div>
-    <button class="btn primary block"${alcanza ? '' : ' disabled'}>Pagar ${fmt(s.precio)} con saldo</button>
+    <button class="btn primary block"${alcanza ? '' : ' disabled'}>Pagar ${fmt(total)} con saldo</button>
   </form>`;
   abrirPago.datos = datos;
   m.showModal();
@@ -1044,6 +1086,7 @@ function abrirLogin(modo = 'entrar', perfil = 'cliente', correo = '') {
       ? 'Para prestadores aprobados por Walvo. Entra con el correo con que postulaste y la clave que creaste con el enlace que te enviamos.'
       : 'Para contratar servicios en Walvo.'}</p>
     ${nuevo ? `<label class="field"><span>Nombre y apellido</span><input name="nombre" required autocomplete="name"></label>` : ''}
+    ${nuevo && CONFIG.referidosActivos ? `<label class="field"><span>Código de invitación (opcional)</span><input name="codigo" maxlength="6" autocomplete="off" style="text-transform:uppercase" value="${esc(codigoGuardado())}"></label>` : ''}
     <label class="field"><span>Correo</span><input name="correo" type="email" required autocomplete="email" value="${esc(correo)}"></label>
     <label class="field"><span>Clave</span><input name="clave" type="password" required minlength="8" autocomplete="${nuevo ? 'new-password' : 'current-password'}"></label>
     <button class="btn primary block">${nuevo ? 'Crear cuenta' : 'Entrar'}</button>
@@ -1211,6 +1254,11 @@ const ACCIONES = {
     await Datos.revisarRecarga(x.id, aprobar, nota);
     toast(aprobar ? `Se abonaron ${fmt(x.monto)} al saldo de ${x.usuarioNombre}` : 'Transferencia rechazada');
   },
+  async 'copiar-invitacion'() {
+    const campo = $('#enlace-invitacion');
+    try { await navigator.clipboard.writeText(campo.value); toast('Enlace copiado'); } catch (e) { campo.select(); }
+    return NADA;
+  },
   async 'copiar-enlace'() {
     const campo = $('#modal input[readonly]');
     try { await navigator.clipboard.writeText(campo.value); toast('Enlace copiado'); } catch (e) { campo.select(); }
@@ -1309,12 +1357,18 @@ const FORMULARIOS = {
     ir(inicioRol(S.rol));
   },
   async registrar(f, d) {
-    const dentro = await Datos.registrar(d.nombre.trim(), d.correo.trim(), d.clave, d.perfil);
+    if (d.codigo && !REGLAS.codigoInvitacionValido(d.codigo)) { toast('El código de invitación tiene 6 letras o números. Revísalo o deja el campo vacío.', true); return NADA; }
+    const dentro = await Datos.registrar(d.nombre.trim(), d.correo.trim(), d.clave, d.codigo || '');
     $('#modal').close();
     if (!dentro) { toast('Te enviamos un correo para confirmar tu cuenta. Ábrelo y vuelve a entrar.'); return NADA; }
     toast('Cuenta creada. Ya puedes contratar.');
     await Datos.recargar();
     ir(inicioRol(S.rol));
+  },
+  async 'usar-codigo'(f, d) {
+    if (!REGLAS.codigoInvitacionValido(d.codigo)) { toast('El código tiene 6 letras o números. Revísalo.', true); return NADA; }
+    await Datos.usarCodigo(d.codigo);
+    toast(`Listo. Recibes ${fmt(CONFIG.bonoReferido)} de saldo cuando termine tu primer servicio.`);
   },
   async 'crear-clave'(f, d) {
     if (d.clave !== d.repetida) { toast('Las dos claves no coinciden.', true); return NADA; }
@@ -1358,6 +1412,17 @@ document.documentElement.dataset.theme = localStorage.getItem(STORE + '-tema')
 
 let listo = false;
 window.addEventListener('hashchange', () => { if (listo) render(); });
+
+// Enlace de invitación (?invita=CODIGO): se guarda el código para la cuenta nueva y se limpia la dirección.
+{
+  const params = new URLSearchParams(location.search);
+  const invita = params.get('invita');
+  if (invita) {
+    if (REGLAS.codigoInvitacionValido(invita)) localStorage.setItem(CLAVE_INVITACION, REGLAS.normalizarCodigo(invita));
+    params.delete('invita');
+    history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params : '') + location.hash);
+  }
+}
 
 (async () => {
   const app = $('#app');

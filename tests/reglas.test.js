@@ -153,3 +153,24 @@ test('pago solo con saldo: la app y la base usan el mismo medio y los mismos men
   assert.ok(sql.includes('no alcanza para pagar %. Recarga tu saldo para contratar este servicio.'));
   assert.ok(!/elige otro medio de pago/.test(sql));
 });
+
+test('cargo de servicio y referidos: la app y la base parten con los mismos montos', () => {
+  assert.equal(R.COMISION, 0.12);
+  assert.equal(R.totalAPagar(15000), 15790);
+  assert.equal(R.totalAPagar(15000, 0), 15000);
+  assert.equal(R.totalAPagar(15000, -5), 15000);
+  const sql = fs.readFileSync(path.join(__dirname, '..', 'supabase', 'migrations', '20261214020100_cargo_de_servicio_y_referidos.sql'), 'utf8');
+  const x = R.REFERIDOS;
+  assert.ok(sql.includes(`values (${R.CARGO_SERVICIO}, ${x.bonoReferente}, ${x.bonoReferido}, ${x.pedidoMinimo}, ${x.maxMes}, ${x.diasVigencia}, ${x.diasParaIngresar})`),
+    'los valores iniciales de la tabla configuracion deben coincidir con REGLAS');
+});
+
+test('códigos de invitación: 6 letras y números, sin caracteres que se confunden', () => {
+  assert.equal(R.normalizarCodigo(' ab-c 23k '), 'ABC23K');
+  assert.ok(R.codigoInvitacionValido('abc23k'));
+  assert.ok(R.codigoInvitacionValido('ABC-23K'));
+  assert.ok(!R.codigoInvitacionValido('ABC23'));
+  assert.ok(!R.codigoInvitacionValido('ABC23KX'));
+  assert.ok(!R.codigoInvitacionValido('ABCO1I'), 'sin O, 1 ni I');
+  assert.ok(!R.codigoInvitacionValido(null));
+});
