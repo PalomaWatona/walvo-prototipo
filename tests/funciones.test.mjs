@@ -2,7 +2,7 @@
 // Node 22.18 o más nuevo ejecuta TypeScript simple sin compilar.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { servir } from '../supabase/functions/_compartido/http.ts';
+import { servir, urlConfigurada } from '../supabase/functions/_compartido/http.ts';
 import { avisarPostulacion } from '../supabase/functions/avisar-postulacion/logica.ts';
 import { aprobarPostulacion } from '../supabase/functions/aprobar-postulacion/logica.ts';
 
@@ -88,10 +88,9 @@ test('avisar: sin Resend configurado no envía y no marca nada', async () => {
 
 test('avisar: manda un correo al administrador, una sola vez, con los datos escapados', async () => {
   const db = baseFalsa({ postulacion: postulacion() }), f = resendFalso();
-  const env = envDe({ RESEND_API_KEY: 're_x', AVISO_CORREO: 'dueno@ejemplo.cl' });
-  const sitio = ORIGEN + '/walvo-prototipo/#/ofrecer';
-  const r1 = await leer(await avisarPostulacion(pedir({ id: PID, sitio }), { db, env, fetch: f }));
-  const r2 = await leer(await avisarPostulacion(pedir({ id: PID, sitio }), { db, env, fetch: f }));
+  const env = envDe({ RESEND_API_KEY: 're_x', AVISO_CORREO: 'dueno@ejemplo.cl', SITIO_URL: ORIGEN + '/walvo-prototipo/' });
+  const r1 = await leer(await avisarPostulacion(pedir({ id: PID }), { db, env, fetch: f }));
+  const r2 = await leer(await avisarPostulacion(pedir({ id: PID }), { db, env, fetch: f }));
   assert.equal(r1.enviado, true);
   assert.deepEqual([r2.enviado, r2.motivo], [false, 'ya_avisada']);
   assert.equal(f.enviados.length, 1);
@@ -109,6 +108,38 @@ test('avisar: no usa direcciones de otro sitio para el enlace al panel', async (
   const env = envDe({ RESEND_API_KEY: 're_x', AVISO_CORREO: 'dueno@ejemplo.cl' });
   await avisarPostulacion(pedir({ id: PID, sitio: 'https://malo.example/' }), { db, env, fetch: f });
   assert.doesNotMatch(f.enviados[0].html, /malo\.example/);
+});
+
+test('avisar: el enlace al panel sale solo de SITIO_URL, aunque la solicitud traiga un origen falso', async () => {
+  const db = baseFalsa({ postulacion: postulacion() }), f = resendFalso();
+  const env = envDe({ RESEND_API_KEY: 're_x', AVISO_CORREO: 'dueno@ejemplo.cl', SITIO_URL: ORIGEN + '/walvo-prototipo/?x=1#/inicio' });
+  // Alguien llama a la función fuera del navegador, con el origen y la dirección de su propio sitio.
+  await avisarPostulacion(pedir({ id: PID, sitio: 'https://malo.example/walvo/' }, { origen: 'https://malo.example' }), { db, env, fetch: f });
+  const c = f.enviados[0];
+  for (const cuerpo of [c.html, c.text]) {
+    assert.doesNotMatch(cuerpo, /malo\.example/);
+    assert.match(cuerpo, /https:\/\/palomawatona\.github\.io\/walvo-prototipo\/#\/admin\/verificaciones/);
+  }
+});
+
+test('avisar: sin SITIO_URL válida el correo no lleva enlace', async () => {
+  const env0 = { RESEND_API_KEY: 're_x', AVISO_CORREO: 'dueno@ejemplo.cl' };
+  for (const sitioUrl of [undefined, '', 'http://walvo.cl/', 'javascript:alert(1)', 'https://usuario:clave@walvo.cl/', 'no es una dirección']) {
+    const db = baseFalsa({ postulacion: postulacion() }), f = resendFalso();
+    await avisarPostulacion(pedir({ id: PID, sitio: ORIGEN + '/walvo-prototipo/' }),
+      { db, env: envDe({ ...env0, SITIO_URL: sitioUrl }), fetch: f });
+    const c = f.enviados[0];
+    assert.doesNotMatch(c.html, /<a /, String(sitioUrl));
+    assert.match(c.text, /Revísala en el panel de administración de Walvo, en Verificaciones\./);
+  }
+});
+
+test('urlConfigurada: acepta https y localhost, y quita búsqueda y ancla', () => {
+  assert.equal(urlConfigurada('https://walvo.cl/app/?a=1#/x'), 'https://walvo.cl/app/');
+  assert.equal(urlConfigurada(' http://localhost:8000/ '), 'http://localhost:8000/');
+  for (const malo of ['http://walvo.cl/', 'ftp://walvo.cl/', 'javascript:alert(1)', 'https://a:b@walvo.cl/', '', null, 42]) {
+    assert.equal(urlConfigurada(malo), null, String(malo));
+  }
 });
 
 test('avisar: postulaciones viejas, revisadas o inexistentes no generan correo', async () => {

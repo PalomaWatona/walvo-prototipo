@@ -132,14 +132,9 @@ select pruebas.debe_fallar('el código correcto después de 5 errores',
 select pruebas.exigir('el servicio sigue en curso', (select estado::text from solicitudes
   where id = (select solicitud from pruebas.datos)) = 'en_curso');
 
--- El contador no se puede bajar desde la API.
-do $$
-declare n int;
-begin
-  update solicitudes set intentos_codigo = 0 where id = (select solicitud from pruebas.datos);
-  get diagnostics n = row_count;
-  perform pruebas.exigir('prestador no puede reiniciar los intentos', n = 0);
-end $$;
+-- El contador no se puede bajar desde la API: la API no tiene permiso de escribir en solicitudes.
+select pruebas.debe_fallar('prestador reinicia los intentos directo en la tabla',
+  format('update solicitudes set intentos_codigo = 0 where id = %L', (select solicitud from pruebas.datos)));
 
 -- 4. Solo un administrador reinicia los intentos, y con eso el mismo código vuelve a servir.
 select pruebas.debe_fallar('el prestador reinicia sus propios intentos',

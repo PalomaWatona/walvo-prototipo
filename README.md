@@ -44,7 +44,7 @@ Las Edge Functions están en `supabase/functions` y declaradas en `supabase/conf
 | `AVISO_CORREO` | Correo del administrador que recibe el aviso de cada postulación nueva. |
 | `RESEND_API_KEY` | Clave de [Resend](https://resend.com), el servicio que manda los correos. Sin ella no sale ningún correo, pero todo lo demás funciona: las postulaciones se ven en el panel y el enlace para el prestador se muestra al aprobar. |
 | `CORREO_REMITENTE` | Opcional. Remitente, por ejemplo `Walvo <hola@tudominio.cl>`, de un dominio verificado en Resend. Sin dominio verificado, Resend solo deja mandar correos a la dirección de la propia cuenta de Resend: llega el aviso al administrador, pero no el correo al prestador. |
-| `SITIO_URL` | Opcional. Dirección de la página principal, por si la función no la recibe del navegador. Ahí llegan el enlace para crear la clave y la vuelta de Webpay. |
+| `SITIO_URL` | Dirección de la página principal, con https (por ejemplo `https://TU-USUARIO.github.io/walvo-prototipo/`). Es la única dirección que usa el aviso de postulación para el enlace «Revisar en el panel»: sin ella, el correo dice dónde revisarla pero no trae enlace. `aprobar-postulacion` y `recarga-webpay` la usan si no reciben la del navegador, para el enlace para crear la clave y la vuelta de Webpay. |
 | `TBK_AMBIENTE` | `integracion` (por defecto) o `produccion`. En integración, `recarga-webpay` usa las credenciales públicas de prueba de Transbank y no mueve dinero real. |
 | `TBK_CODIGO_COMERCIO`, `TBK_API_KEY` | Solo para `produccion`: código de comercio de Webpay Plus y llave secreta que entrega Transbank al firmar el contrato. Sin ellas, en producción la recarga con Webpay responde que no está habilitada. |
 
@@ -61,6 +61,7 @@ index.html, css/, js/
   js/app.js             pantallas
   js/config.example.js  plantilla de la configuración de Supabase
 vendor/leaflet/         copia de Leaflet 1.9.4 (licencia BSD-2), para no depender de un CDN
+vendor/supabase-js/     copia de supabase-js 2.120.0 (licencia MIT): la versión no cambia sola (ver «Pruebas y seed»)
 supabase/
   config.jsonc          configuración de la CLI de Supabase (generada con supabase init)
   migrations/           esquema, seguridad y procesos, en orden
@@ -87,6 +88,7 @@ Las migraciones:
 13. `20261214050000_plazo_para_aceptar_antes_del_inicio.sql`: el plazo para aceptar termina 30 minutos antes de la hora del servicio (ver abajo).
 14. `20261214060000_ubicacion_en_mapa.sql`: punto en el mapa de cada solicitud (`solicitudes.latitud` y `longitud`), punto de partida del prestador (`prestador_ubicaciones`) y `contratar()` con el punto. Si la base tiene los datos de demostración, les pone el punto a las reservas de ejemplo y a Brillo Hogar (ver abajo).
 15. `20261214070000_precio_bencina.sql`: valores del estimado del viaje (`config_viaje`) y precio diario de la bencina 93 desde Bencina en Línea de la CNE (ver abajo).
+16. `20261214080000_cerrar_permisos_de_escritura.sql`: `anon` ya no escribe directo en ninguna tabla, y `authenticated` solo en las columnas que la app escribe (perfil, servicios, reseñas, documentos, punto de partida y valores del estimado del viaje), cada una con su política de RLS. Todo lo demás pasa por las funciones de la base. Las tablas nuevas de `public` parten sin permisos de escritura para la API: si la app tiene que escribir directo en una, dale el permiso por columna en su migración y súmala a la lista de `tests/sql/permisos.sql`.
 
 ### Mapa del lugar del servicio
 
@@ -212,6 +214,7 @@ Abre `index.html` en el navegador, o sirve la carpeta con `npx http-server .`. S
 ## Pruebas y seed
 
 - `node --test` corre las pruebas de las reglas (comisión, retención, filtro de datos de contacto, días de garantía, límites de recarga, cargo de servicio y códigos de invitación), de las Edge Functions (también `recarga-webpay`, con un Transbank simulado) y de que las dos páginas carguen los mismos archivos.
-- `tests/sql/correr.sh` aplica todas las migraciones y el seed en un Postgres local temporal (15 o más nuevo, sin Docker) y corre `tests/sql/seguridad.sql`: revisa que nadie escriba a través de las vistas, que nadie lea el código de confirmación cifrado (`solicitudes.codigo_conf_hash`) y que `confirmar_codigo` rechace todo después de 5 códigos equivocados. También corre `tests/sql/cargo_y_referidos.sql`, que prueba el cargo de servicio, las devoluciones y los bonos de Invita y gana, incluidos los intentos de abuso; `tests/sql/urgencias.sql`; `tests/sql/mapa.sql`, que prueba quién ve el punto del mapa; y `tests/sql/bencina.sql`, que prueba la lectura de la respuesta de la CNE con estaciones de ejemplo, el precio de respaldo y el aviso de desactualizado. `seguridad.sql` también corre sobre una base de Supabase con el seed, porque deshace todo al terminar.
+- `tests/sql/correr.sh` aplica todas las migraciones y el seed en un Postgres local temporal (15 o más nuevo, sin Docker) y corre `tests/sql/seguridad.sql`: revisa que nadie escriba a través de las vistas, que nadie lea el código de confirmación cifrado (`solicitudes.codigo_conf_hash`) y que `confirmar_codigo` rechace todo después de 5 códigos equivocados. También corre `tests/sql/cargo_y_referidos.sql`, que prueba el cargo de servicio, las devoluciones y los bonos de Invita y gana, incluidos los intentos de abuso; `tests/sql/urgencias.sql`; `tests/sql/mapa.sql`, que prueba quién ve el punto del mapa; `tests/sql/bencina.sql`, que prueba la lectura de la respuesta de la CNE con estaciones de ejemplo, el precio de respaldo y el aviso de desactualizado; y `tests/sql/permisos.sql`, que revisa la lista exacta de columnas que la API puede escribir y que lo que la app escribe directo siga funcionando. `seguridad.sql` también corre sobre una base de Supabase con el seed, porque deshace todo al terminar.
 - `solicitudes` se lee columna por columna (todas menos `codigo_conf_hash`, migración `20261214000000`). Si le agregas una columna, dale permiso de lectura a `anon` y `authenticated`, o la app no la podrá leer; `seguridad.sql` avisa si falta.
 - Si cambias `js/data.js`, regenera el seed con `node scripts/generar-seed.mjs`.
+- supabase-js está fijo en 2.120.0, en `vendor/supabase-js/supabase.js` (es `dist/umd/supabase.js` del paquete de npm) y en el `import` de cada Edge Function. Para subir de versión: baja el paquete con `npm pack @supabase/supabase-js@X.Y.Z`, copia ese archivo, cambia la versión en `index.html` y en las tres funciones, y actualiza la huella de `tests/reglas.test.js`. `node --test` avisa si no calzan.
