@@ -82,6 +82,7 @@ Las migraciones:
 10. `20261213210000_pago_solo_con_saldo.sql`: los servicios se pagan solo con el saldo en Walvo; `contratar()` rechaza tarjeta de crédito y de débito.
 11. `20261214030000_categorias_reparaciones_armado_fletes.sql`: categorías Reparaciones del hogar, Armado e instalación y Fletes y mudanzas, con sus motivos de garantía (ver abajo).
 12. `20261214040000_veterinaria_y_urgencias.sql`: categoría Veterinaria a domicilio, servicios de urgencia y `procesar_vencimientos()` cada minuto con pg_cron si se puede (ver abajo).
+13. `20261214050000_plazo_para_aceptar_antes_del_inicio.sql`: el plazo para aceptar termina 30 minutos antes de la hora del servicio (ver abajo).
 
 ### Saldo en Walvo y recargas
 
@@ -117,6 +118,7 @@ El prestador marca un servicio como de urgencia con la casilla "Es un servicio d
 
 - se contrata desde 30 minutos antes (los demás, desde 2 horas antes);
 - si se contrata para las próximas 2 horas, el prestador tiene 15 minutos para aceptar (los demás, 24 horas). Si no acepta, `procesar_vencimientos()` devuelve todo al saldo.
+- en cualquier servicio, urgente o no, el plazo para aceptar termina 30 minutos antes de la hora del servicio si eso pasa primero, pero nunca dura menos de 15 minutos (migración `20261214050000`, `REGLAS.aceptaAntesDe` en `js/reglas.js`).
 
 Los números están en `URGENCIA` de `js/reglas.js` y en `contratar()`; `node --test` revisa que calcen. Para habilitar urgencias en otra categoría: agrégala a `URGENCIA.categorias` y cámbiala en la base con una migración (`update categorias set permite_urgencia = true where slug = '...'`).
 

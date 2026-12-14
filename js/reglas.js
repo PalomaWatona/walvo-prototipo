@@ -77,21 +77,31 @@ const REGLAS = (() => {
   const ANTICIPACION_HORAS = 2;         // no se contrata con menos de 2 horas de anticipación
   const CARGO_CANCELACION_TARDIA = 0.5; // se cobra la mitad si cancela con menos de 24 horas
 
-  /* ---------- servicios de urgencia ----------
-     Debe calzar con contratar() en supabase/migrations/20261214040000_veterinaria_y_urgencias.sql
+  /* ---------- servicios de urgencia y plazo para aceptar ----------
+     Debe calzar con contratar() en supabase/migrations/20261214050000_plazo_para_aceptar_antes_del_inicio.sql
      (lo revisa tests/reglas.test.js). El prestador marca un servicio como de urgencia, solo en las
      categorías que lo permiten. Ese servicio se contrata desde 30 minutos antes. Si se contrata para
-     las próximas 2 horas, el prestador tiene 15 minutos para aceptar; si no, el pago vuelve al saldo. */
+     las próximas 2 horas, el prestador tiene 15 minutos para aceptar; si no, 24 horas. En todos los casos
+     el plazo termina 30 minutos antes de la hora del servicio, pero nunca dura menos de 15 minutos.
+     Si nadie acepta a tiempo, el pago vuelve al saldo. */
   const URGENCIA = { anticipacionMin: 30, minutosParaAceptar: 15, ventanaHoras: 2,
     categorias: ['veterinaria', 'reparaciones', 'auto'] };
+  const MINUTOS_ANTES_DEL_INICIO = 30;  // el plazo para aceptar termina 30 minutos antes del servicio
   // Minutos de anticipación con que se puede contratar un servicio.
   const anticipacionMin = urgente => urgente ? URGENCIA.anticipacionMin : ANTICIPACION_HORAS * 60;
   // Hasta cuándo tiene el prestador para aceptar (milisegundos desde 1970), contado desde que se paga.
   function aceptaAntesDe(pagadoEn, inicio, urgente) {
     const pago = new Date(pagadoEn).getTime(), ini = new Date(inicio).getTime();
-    return urgente && ini < pago + URGENCIA.ventanaHoras * 3600e3
+    const base = urgente && ini < pago + URGENCIA.ventanaHoras * 3600e3
       ? pago + URGENCIA.minutosParaAceptar * 60e3
       : pago + HORAS_PARA_ACEPTAR * 3600e3;
+    return Math.max(Math.min(base, ini - MINUTOS_ANTES_DEL_INICIO * 60e3), pago + URGENCIA.minutosParaAceptar * 60e3);
+  }
+  // "15 minutos", "1 hora", "1 hora y 30 minutos", "24 horas".
+  function textoDuracion(ms) {
+    const m = Math.round(ms / 60e3), h = Math.floor(m / 60), r = m % 60;
+    if (h === 0) return `${m} ${m === 1 ? 'minuto' : 'minutos'}`;
+    return `${h} ${h === 1 ? 'hora' : 'horas'}${r ? ` y ${r} ${r === 1 ? 'minuto' : 'minutos'}` : ''}`;
   }
 
   const minutos = hhmm => { const [h, m] = String(hhmm).split(':').map(Number); return h * 60 + (m || 0); };
@@ -234,7 +244,7 @@ const REGLAS = (() => {
 
   return { COMISION, RETENCION, DIAS_GARANTIA, INTENTOS_CODIGO, HORAS_PARA_ACEPTAR, OCULTO, UNIDADES, ESTADOS,
     PASO_MIN, DURACION_POR_DEFECTO, ANTICIPACION_HORAS, CARGO_CANCELACION_TARDIA,
-    URGENCIA, anticipacionMin, aceptaAntesDe,
+    URGENCIA, MINUTOS_ANTES_DEL_INICIO, anticipacionMin, aceptaAntesDe, textoDuracion,
     desglose, contieneContacto, ocultarContacto, promedio,
     minutos, hhmm, unirRangos, restarRango, horasDeInicio, cargoCancelacion,
     MOTIVOS_GARANTIA, motivosDe, textoMotivo,
