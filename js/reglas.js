@@ -305,6 +305,19 @@ const REGLAS = (() => {
     return { nombre: n, precio: p, unidad, duracionMin: d, incluye: lineas };
   }
 
+  // Postulación de prestador: tiene que decir qué tipo de servicio va a prestar (al menos una categoría y un
+  // detalle escrito) y dónde atiende. Devuelve el primer problema o null. La base revisa lo mismo en
+  // enviar_postulacion (migración 20261214090000).
+  const DETALLE_SERVICIO = { min: 10, max: 500 };
+  function faltaEnPostulacion({ categorias, comunas, servicioDetalle } = {}) {
+    if (!categorias?.length) return 'Marca al menos una categoría de servicios';
+    const detalle = String(servicioDetalle ?? '').trim();
+    if (detalle.length < DETALLE_SERVICIO.min) return `Detalla el servicio que vas a prestar (al menos ${DETALLE_SERVICIO.min} caracteres)`;
+    if (detalle.length > DETALLE_SERVICIO.max) return `El detalle del servicio puede tener hasta ${DETALLE_SERVICIO.max} caracteres`;
+    if (!comunas?.length) return 'Marca al menos una comuna donde atiendes';
+    return null;
+  }
+
   const motivosDe = categoria => MOTIVOS_GARANTIA[categoria] || [];
   const textoMotivo = codigo => Object.values(MOTIVOS_GARANTIA).flat().find(m => m.codigo === codigo)?.texto || null;
 
@@ -313,7 +326,7 @@ const REGLAS = (() => {
     URGENCIA, MINUTOS_ANTES_DEL_INICIO, anticipacionMin, aceptaAntesDe, textoDuracion,
     desglose, contieneContacto, ocultarContacto, promedio,
     minutos, hhmm, unirRangos, restarRango, horasDeInicio, cargoCancelacion,
-    MOTIVOS_GARANTIA, motivosDe, textoMotivo, PRECIO_MIN, datosServicio,
+    MOTIVOS_GARANTIA, motivosDe, textoMotivo, PRECIO_MIN, datosServicio, DETALLE_SERVICIO, faltaEnPostulacion,
     RECARGA_MIN, RECARGA_MAX, RECARGAS_PENDIENTES_MAX, PAGO_CON_SALDO, ERROR_SOLO_SALDO,
     saldoAlcanza, errorSaldo, recargaValida, devolucionAlCancelar,
     CARGO_SERVICIO, REFERIDOS, totalAPagar, normalizarCodigo, codigoInvitacionValido,

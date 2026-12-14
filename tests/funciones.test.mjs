@@ -74,7 +74,7 @@ const pedir = (cuerpo, { token, origen = ORIGEN } = {}) => new Request('https://
   headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}), ...(origen ? { origin: origen } : {}) },
 });
 const postulacion = (extra = {}) => ({ id: PID, tipo: 'independiente', nombre: 'Ana <b>Pérez</b>', rut: '12.345.678-5', contacto: 'Ana Pérez',
-  correo: 'ana@correo.cl', telefono: null, descripcion: 'Peluquera', categorias: [1, 3], comunas: [6101], estado: 'pendiente',
+  correo: 'ana@correo.cl', telefono: null, descripcion: 'Peluquera', servicio_detalle: 'Corte y <i>color</i> a domicilio', categorias: [1, 3], comunas: [6101], estado: 'pendiente',
   creado_en: new Date().toISOString(), aviso_enviado_en: null, ...extra });
 const leer = async r => ({ status: r.status, ...(await r.json()) });
 
@@ -101,6 +101,16 @@ test('avisar: manda un correo al administrador, una sola vez, con los datos esca
   assert.match(c.html, /Aseo, Belleza/);
   assert.match(c.html, /https:\/\/palomawatona\.github\.io\/walvo-prototipo\/#\/admin\/verificaciones/);
   assert.match(c.text, /Documentos adjuntos: 2/);
+  assert.match(c.html, /Tipo de servicio<\/td><td>Aseo, Belleza/);
+  assert.match(c.html, /Corte y &lt;i&gt;color&lt;\/i&gt; a domicilio/);
+  assert.match(c.text, /Detalle del servicio: Corte y <i>color<\/i> a domicilio/);
+});
+
+test('avisar: una postulación de antes, sin detalle del servicio, igual avisa', async () => {
+  const db = baseFalsa({ postulacion: postulacion({ servicio_detalle: null }) }), f = resendFalso();
+  const env = envDe({ RESEND_API_KEY: 're_x', AVISO_CORREO: 'dueno@ejemplo.cl' });
+  await avisarPostulacion(pedir({ id: PID }), { db, env, fetch: f });
+  assert.match(f.enviados[0].text, /Detalle del servicio: No lo indicó/);
 });
 
 test('avisar: no usa direcciones de otro sitio para el enlace al panel', async () => {
