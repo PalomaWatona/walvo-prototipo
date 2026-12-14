@@ -26,6 +26,9 @@
   --t-belleza: #FBDDE8;
   --t-auto: #D3F0E2;
   --t-eventos: #E8E0FB;
+  --t-reparaciones: #FFE0CC;
+  --t-armado: #E9E3D6;
+  --t-fletes: #D4EEF5;
 
   --r-sm: 10px;
   --r-md: 16px;
@@ -57,6 +60,9 @@
   --t-belleza: #432636;
   --t-auto: #183B31;
   --t-eventos: #312857;
+  --t-reparaciones: #4A2C1A;
+  --t-armado: #3A3426;
+  --t-fletes: #173843;
   --sombra-ticket: 0 18px 40px -18px rgba(0, 0, 0, .7);
   color-scheme: dark;
 }
@@ -289,7 +295,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--cobalto); }
 @media (max-width: 860px) { .hero-ticket { justify-self: start; } }
 
 /* categorías */
-.cats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.cats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 980px) { .cats { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); } }
 .cat {
   display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: var(--tinta);

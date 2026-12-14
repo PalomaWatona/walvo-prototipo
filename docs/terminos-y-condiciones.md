@@ -222,6 +222,30 @@ Los motivos de reclamo de la Garantía Walvo son los que se indican a continuaci
 4. **Incumplimiento de horario o duración.** El servicio comenzó con un retraso significativo o duró menos de lo contratado, sin una causa atribuible al cliente.
 5. **Daño o pérdida de bienes.** Durante el servicio se dañó, manchó o extravió algo del lugar del evento o de los bienes del cliente.
 
+**Reparaciones del hogar**
+
+1. **Prestación incompleta.** No se realizaron uno o más de los trabajos incluidos en el servicio contratado.
+2. **Reparación sin efecto o falla reiterada.** La falla que se reparó persiste o vuelve a presentarse durante el período de garantía, por una causa relacionada con el trabajo realizado.
+3. **Calidad deficiente.** El trabajo no se ejecutó según un estándar razonable del oficio, por ejemplo, pintura dispareja, uniones o sellos mal hechos, o piezas mal fijadas.
+4. **Daño o pérdida de bienes.** Durante el servicio se rompió, deterioró, manchó o extravió un mueble, objeto, superficie o instalación del cliente, por ejemplo, por una filtración o salpicaduras de pintura.
+5. **Materiales o repuestos no conformes.** Los materiales, repuestos o piezas instalados son distintos de los ofrecidos, usados o defectuosos.
+
+**Armado e instalación**
+
+1. **Prestación incompleta.** No se armaron o instalaron uno o más de los artículos incluidos en el servicio contratado, o quedaron sin terminar.
+2. **Instalación inestable o insegura.** Lo armado o instalado quedó suelto, desnivelado, mal anclado o sin la firmeza necesaria para su uso normal.
+3. **Funcionamiento deficiente.** Lo armado o instalado no funciona o funciona mal por una causa atribuible al armado o la instalación, por ejemplo, puertas o cajones que no cierran o un equipo de aire acondicionado que gotea.
+4. **Daño o pérdida de bienes.** Durante el servicio se dañaron paredes, pisos, muebles u otros bienes del cliente, incluido el artículo que se armó o instaló, o se extraviaron piezas o accesorios.
+5. **Ubicación o forma distinta de la acordada.** El artículo no quedó en el lugar, la altura, la orientación o la configuración acordados con el cliente.
+
+**Fletes y mudanzas**
+
+1. **Prestación incompleta.** No se trasladaron uno o más de los bienes incluidos en el servicio contratado, o no se entregaron en el destino acordado.
+2. **Daño a los bienes trasladados.** Uno o más bienes llegaron rotos, rayados, abollados, mojados o con otro daño causado durante la carga, el traslado o la descarga.
+3. **Pérdida de bienes.** Uno o más bienes entregados al prestador para el traslado no llegaron a destino.
+4. **Daño al inmueble.** Durante la carga o la descarga se dañaron paredes, puertas, pisos, escaleras, ascensores u otras partes del inmueble de origen o de destino.
+5. **Incumplimiento de horario.** El prestador llegó con un retraso significativo o no cumplió el horario de retiro o de entrega acordado, sin una causa atribuible al cliente.
+
 Si Walvo agrega una categoría nueva, incorporará sus motivos a esta lista antes de publicar servicios en ella.
 
 ### 11.5. Qué pasa después del reclamo
@@ -459,3 +483,18 @@ Esta tabla relaciona cada motivo de la sección 11.4 con el código que usa la p
 | Eventos y clases | 3 | `eventos_contenido` | La clase o actividad no fue la acordada |
 | Eventos y clases | 4 | `eventos_tiempo` | Duró menos de lo contratado o empezó muy tarde |
 | Eventos y clases | 5 | `eventos_danos` | Se dañó, manchó o perdió algo del lugar o de mis cosas |
+| Reparaciones del hogar | 1 | `reparaciones_incompleto` | No se hizo todo lo que incluía el servicio |
+| Reparaciones del hogar | 2 | `reparaciones_falla` | Lo que repararon sigue fallando o volvió a fallar |
+| Reparaciones del hogar | 3 | `reparaciones_calidad` | El trabajo quedó mal hecho o mal terminado |
+| Reparaciones del hogar | 4 | `reparaciones_danos` | Se dañó, manchó o perdió algo de mi casa |
+| Reparaciones del hogar | 5 | `reparaciones_materiales` | Los materiales o repuestos son distintos o vienen con fallas |
+| Armado e instalación | 1 | `armado_incompleto` | No se armó o instaló todo lo contratado |
+| Armado e instalación | 2 | `armado_firmeza` | Quedó suelto, inestable o mal nivelado |
+| Armado e instalación | 3 | `armado_funcionamiento` | No funciona bien por cómo lo armaron o instalaron |
+| Armado e instalación | 4 | `armado_danos` | Se dañó, rayó o perdió algo de mi casa o de lo que armaron |
+| Armado e instalación | 5 | `armado_ubicacion` | No quedó en el lugar, la altura o la forma acordada |
+| Fletes y mudanzas | 1 | `fletes_incompleto` | No se trasladó todo lo contratado |
+| Fletes y mudanzas | 2 | `fletes_danos` | Algo llegó roto, rayado o dañado |
+| Fletes y mudanzas | 3 | `fletes_perdida` | Se perdió algo en el traslado |
+| Fletes y mudanzas | 4 | `fletes_inmueble` | Dañaron paredes, puertas, pisos o escaleras al cargar o descargar |
+| Fletes y mudanzas | 5 | `fletes_tiempo` | Llegaron con mucho retraso o no cumplieron el horario acordado |

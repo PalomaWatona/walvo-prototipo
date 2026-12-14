@@ -163,6 +163,27 @@ const REGLAS = (() => {
       { codigo: 'eventos_tiempo', texto: 'Duró menos de lo contratado o empezó muy tarde' },
       { codigo: 'eventos_danos', texto: 'Se dañó, manchó o perdió algo del lugar o de mis cosas' },
     ],
+    reparaciones: [
+      { codigo: 'reparaciones_incompleto', texto: 'No se hizo todo lo que incluía el servicio' },
+      { codigo: 'reparaciones_falla', texto: 'Lo que repararon sigue fallando o volvió a fallar' },
+      { codigo: 'reparaciones_calidad', texto: 'El trabajo quedó mal hecho o mal terminado' },
+      { codigo: 'reparaciones_danos', texto: 'Se dañó, manchó o perdió algo de mi casa' },
+      { codigo: 'reparaciones_materiales', texto: 'Los materiales o repuestos son distintos o vienen con fallas' },
+    ],
+    armado: [
+      { codigo: 'armado_incompleto', texto: 'No se armó o instaló todo lo contratado' },
+      { codigo: 'armado_firmeza', texto: 'Quedó suelto, inestable o mal nivelado' },
+      { codigo: 'armado_funcionamiento', texto: 'No funciona bien por cómo lo armaron o instalaron' },
+      { codigo: 'armado_danos', texto: 'Se dañó, rayó o perdió algo de mi casa o de lo que armaron' },
+      { codigo: 'armado_ubicacion', texto: 'No quedó en el lugar, la altura o la forma acordada' },
+    ],
+    fletes: [
+      { codigo: 'fletes_incompleto', texto: 'No se trasladó todo lo contratado' },
+      { codigo: 'fletes_danos', texto: 'Algo llegó roto, rayado o dañado' },
+      { codigo: 'fletes_perdida', texto: 'Se perdió algo en el traslado' },
+      { codigo: 'fletes_inmueble', texto: 'Dañaron paredes, puertas, pisos o escaleras al cargar o descargar' },
+      { codigo: 'fletes_tiempo', texto: 'Llegaron con mucho retraso o no cumplieron el horario acordado' },
+    ],
   };
 
   /* ---------- saldo en Walvo ---------- */

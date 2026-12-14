@@ -76,7 +76,10 @@ insert into categorias (nombre, slug, descripcion) values
   ('Mascotas', 'mascotas', 'Peluquería móvil, vacunas, microchip'),
   ('Belleza y bienestar', 'belleza', 'Manicure, barbería, masajes'),
   ('Automotriz', 'auto', 'Lavado móvil, aceite, batería'),
-  ('Eventos y clases', 'eventos', 'Coffee break, clases particulares');
+  ('Eventos y clases', 'eventos', 'Coffee break, clases particulares'),
+  ('Reparaciones del hogar', 'reparaciones', 'Gasfitería, electricidad, cerrajería, pintura'),
+  ('Armado e instalación', 'armado', 'Muebles, cortinas, repisas, TV, aire acondicionado'),
+  ('Fletes y mudanzas', 'fletes', 'Traslados pequeños y mudanzas');
 
 insert into motivos_garantia (codigo, categoria_id, orden, texto) values
   ('aseo_incompleto', (select id from categorias where slug = 'aseo'), 1, 'No se hizo todo lo que incluía el servicio'),
@@ -103,7 +106,22 @@ insert into motivos_garantia (codigo, categoria_id, orden, texto) values
   ('eventos_calidad', (select id from categorias where slug = 'eventos'), 2, 'Los alimentos o materiales estaban en mal estado o eran de mala calidad'),
   ('eventos_contenido', (select id from categorias where slug = 'eventos'), 3, 'La clase o actividad no fue la acordada'),
   ('eventos_tiempo', (select id from categorias where slug = 'eventos'), 4, 'Duró menos de lo contratado o empezó muy tarde'),
-  ('eventos_danos', (select id from categorias where slug = 'eventos'), 5, 'Se dañó, manchó o perdió algo del lugar o de mis cosas')
+  ('eventos_danos', (select id from categorias where slug = 'eventos'), 5, 'Se dañó, manchó o perdió algo del lugar o de mis cosas'),
+  ('reparaciones_incompleto', (select id from categorias where slug = 'reparaciones'), 1, 'No se hizo todo lo que incluía el servicio'),
+  ('reparaciones_falla', (select id from categorias where slug = 'reparaciones'), 2, 'Lo que repararon sigue fallando o volvió a fallar'),
+  ('reparaciones_calidad', (select id from categorias where slug = 'reparaciones'), 3, 'El trabajo quedó mal hecho o mal terminado'),
+  ('reparaciones_danos', (select id from categorias where slug = 'reparaciones'), 4, 'Se dañó, manchó o perdió algo de mi casa'),
+  ('reparaciones_materiales', (select id from categorias where slug = 'reparaciones'), 5, 'Los materiales o repuestos son distintos o vienen con fallas'),
+  ('armado_incompleto', (select id from categorias where slug = 'armado'), 1, 'No se armó o instaló todo lo contratado'),
+  ('armado_firmeza', (select id from categorias where slug = 'armado'), 2, 'Quedó suelto, inestable o mal nivelado'),
+  ('armado_funcionamiento', (select id from categorias where slug = 'armado'), 3, 'No funciona bien por cómo lo armaron o instalaron'),
+  ('armado_danos', (select id from categorias where slug = 'armado'), 4, 'Se dañó, rayó o perdió algo de mi casa o de lo que armaron'),
+  ('armado_ubicacion', (select id from categorias where slug = 'armado'), 5, 'No quedó en el lugar, la altura o la forma acordada'),
+  ('fletes_incompleto', (select id from categorias where slug = 'fletes'), 1, 'No se trasladó todo lo contratado'),
+  ('fletes_danos', (select id from categorias where slug = 'fletes'), 2, 'Algo llegó roto, rayado o dañado'),
+  ('fletes_perdida', (select id from categorias where slug = 'fletes'), 3, 'Se perdió algo en el traslado'),
+  ('fletes_inmueble', (select id from categorias where slug = 'fletes'), 4, 'Dañaron paredes, puertas, pisos o escaleras al cargar o descargar'),
+  ('fletes_tiempo', (select id from categorias where slug = 'fletes'), 5, 'Llegaron con mucho retraso o no cumplieron el horario acordado')
 on conflict (codigo) do nothing;
 
 -- Prestadores verificados

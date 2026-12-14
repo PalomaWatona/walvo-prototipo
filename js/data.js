@@ -18,6 +18,9 @@ const CATEGORIAS = [
   { id: 'belleza', nombre: 'Belleza y bienestar', icono: '💅', desc: 'Manicure, barbería, masajes' },
   { id: 'auto', nombre: 'Automotriz', icono: '🚗', desc: 'Lavado móvil, aceite, batería' },
   { id: 'eventos', nombre: 'Eventos y clases', icono: '🎉', desc: 'Coffee break, clases particulares' },
+  { id: 'reparaciones', nombre: 'Reparaciones del hogar', icono: '🔧', desc: 'Gasfitería, electricidad, cerrajería, pintura' },
+  { id: 'armado', nombre: 'Armado e instalación', icono: '🪛', desc: 'Muebles, cortinas, repisas, TV, aire acondicionado' },
+  { id: 'fletes', nombre: 'Fletes y mudanzas', icono: '🚚', desc: 'Traslados pequeños y mudanzas' },
 ];
 
 const COMUNAS = ['Rancagua', 'Machalí', 'Graneros', 'Puente Alto', 'La Florida', 'Ñuñoa', 'Providencia', 'Las Condes'];
