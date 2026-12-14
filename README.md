@@ -166,4 +166,6 @@ Abre `index.html` en el navegador, o sirve la carpeta con `npx http-server .`. S
 ## Pruebas y seed
 
 - `node --test` corre las pruebas de las reglas (comisión, retención, filtro de datos de contacto, días de garantía y límites de recarga), de las Edge Functions (también `recarga-webpay`, con un Transbank simulado) y de que las dos páginas carguen los mismos archivos.
+- `tests/sql/correr.sh` aplica todas las migraciones y el seed en un Postgres local temporal (15 o más nuevo, sin Docker) y corre `tests/sql/seguridad.sql`: revisa que nadie escriba a través de las vistas, que nadie lea el código de confirmación cifrado (`solicitudes.codigo_conf_hash`) y que `confirmar_codigo` rechace todo después de 5 códigos equivocados. `seguridad.sql` también corre sobre una base de Supabase con el seed, porque deshace todo al terminar.
+- `solicitudes` se lee columna por columna (todas menos `codigo_conf_hash`, migración `20261214000000`). Si le agregas una columna, dale permiso de lectura a `anon` y `authenticated`, o la app no la podrá leer; `seguridad.sql` avisa si falta.
 - Si cambias `js/data.js`, regenera el seed con `node scripts/generar-seed.mjs`.
