@@ -54,9 +54,11 @@ const ESTADOS_QUE_OCUPAN = ['Pagado', 'Aceptado', 'En curso'];
 const COMUNA_ID = {};       // nombre → código CUT (solo con Supabase)
 const COLOR_POR_NOMBRE = Object.fromEntries(PRESTADORES.map(p => [p.nombre, p.color]));
 const SERVICIOS_BASE = SERVICIOS.map(s => ({ ...s }));   // catálogo de data.js, para reiniciar el modo local
-const DOCUMENTOS = [['cedula', 'doc_cedula'], ['selfie', 'doc_selfie'], ['antecedentes', 'doc_antecedentes'], ['empresa', 'doc_empresa']];
+const DOCUMENTOS = [['cedula', 'doc_cedula'], ['selfie', 'doc_selfie'], ['antecedentes', 'doc_antecedentes'], ['empresa', 'doc_empresa'],
+  ['titulo', 'doc_titulo']];
 const PALETA = ['#1F4FD8', '#C2410C', '#0F766E', '#7C3AED', '#15803D', '#DB2777', '#0369A1', '#B45309', '#4338CA'];
 const ETIQUETA_DOC = { cedula: 'Cédula', selfie: 'Selfie', antecedentes: 'Antecedentes', empresa: 'RUT e inicio de actividades',
+  titulo: 'Título de médico veterinario',
   rut: 'RUT de la empresa', inicio: 'Inicio de actividades' };
 
 function partesSantiago(iso) {
@@ -79,14 +81,22 @@ function marcarOcupada(servicioId, inicioIso, finIso) {
 }
 
 // Horas en que el cliente puede empezar el servicio un día dado: [{ hora, libre }].
+// Un servicio de urgencia se contrata desde 30 minutos antes; los demás, desde 2 horas antes.
 function opcionesDeHora(servicioId, fecha) {
   const s = SERVICIOS.find(x => x.id === servicioId);
   const rangos = HORARIOS[servicioId]?.[fecha] || [];
   const ocupadas = (OCUPADAS[servicioId] || []).filter(o => o.fecha === fecha).map(o => [o.desde, o.hasta]);
-  const ahora = partesSantiago(new Date(Date.now() + REGLAS.ANTICIPACION_HORAS * 3600e3).toISOString());
+  const ahora = partesSantiago(new Date(Date.now() + REGLAS.anticipacionMin(s?.urgencia) * 60e3).toISOString());
   const minimo = fecha < ahora.fecha ? Infinity : fecha === ahora.fecha ? REGLAS.minutos(ahora.hora) : 0;
   return REGLAS.horasDeInicio(rangos, s?.duracionMin, ocupadas, minimo);
 }
+
+// Urgencias: qué categorías las admiten, hasta cuándo puede aceptar el prestador y cómo se dice ese plazo.
+const permiteUrgencia = cat => !!CATEGORIAS.find(c => c.id === cat)?.urgencia;
+const plazoParaAceptar = r => r.aceptaAntesDe ? new Date(r.aceptaAntesDe).getTime()
+  : new Date(r.historial?.[0]?.fecha || Date.now()).getTime() + REGLAS.HORAS_PARA_ACEPTAR * 3600e3;
+const textoPlazo = r => plazoParaAceptar(r) - new Date(r.historial?.[0]?.fecha || r.creadoEn || Date.now()).getTime() <= 3600e3
+  ? `${REGLAS.URGENCIA.minutosParaAceptar} minutos` : `${REGLAS.HORAS_PARA_ACEPTAR} horas`;
 
 /* ---------- modo local (navegador) ---------- */
 function setEstado(r, estado, nota) {
@@ -140,8 +150,10 @@ function armarCalendarioLocal() {
 }
 // Catálogo local: el de data.js más los servicios que se agregaron en el prototipo, con los pausados marcados.
 function armarCatalogoLocal() {
-  S.serviciosNuevos ??= []; S.pausados ??= [];
-  reemplazar(SERVICIOS, [...SERVICIOS_BASE, ...S.serviciosNuevos].map(x => ({ ...x, activo: !S.pausados.includes(x.id) })));
+  S.serviciosNuevos ??= []; S.pausados ??= []; S.urgencias ??= {};
+  for (const c of CATEGORIAS) c.urgencia = REGLAS.URGENCIA.categorias.includes(c.id);
+  reemplazar(SERVICIOS, [...SERVICIOS_BASE, ...S.serviciosNuevos].map(x => ({ ...x, activo: !S.pausados.includes(x.id),
+    urgencia: S.urgencias[x.id] ?? !!x.urgencia })));
   for (const p of PRESTADORES) p.categorias = [...new Set(SERVICIOS_BASE.filter(x => x.prestadorId === p.id).map(x => x.cat))];
 }
 function guardar() { if (SESION.modo === 'local') localStorage.setItem(STORE, JSON.stringify(S)); }
@@ -223,7 +235,7 @@ const Local = {
   async crearServicio(d, horarios) {
     const id = 's-' + (S.seq++);
     S.serviciosNuevos.push({ id, prestadorId: SESION.prestadorId, cat: d.cat, nombre: d.nombre, precio: d.precio,
-      unidad: d.unidad, duracionMin: d.duracionMin, incluye: d.incluye });
+      unidad: d.unidad, duracionMin: d.duracionMin, incluye: d.incluye, urgencia: permiteUrgencia(d.cat) && !!d.urgencia });
     armarCatalogoLocal();
     await this.guardarHorarios(id, horarios);
   },
@@ -241,6 +253,12 @@ const Local = {
     S.pausados = activo ? S.pausados.filter(x => x !== id) : [...new Set([...S.pausados, id])];
     armarCatalogoLocal();
   },
+  async cambiarUrgencia(id, urgencia) {
+    const s = SERVICIOS.find(x => x.id === id);
+    if (urgencia && !permiteUrgencia(s?.cat)) throw new Error('Esta categoría no admite servicios de urgencia');
+    S.urgencias[id] = !!urgencia;
+    armarCatalogoLocal();
+  },
 
   async contratar({ servicioId, comuna, direccion, fecha, hora, nota, metodo }) {
     const s = SERVICIOS.find(x => x.id === servicioId);
@@ -256,6 +274,7 @@ const Local = {
       id, numero: id, clienteId: SESION.usuario.id, clienteNombre: SESION.usuario.nombre, servicioId, prestadorId: s.prestadorId,
       tecnico: null, comuna, direccion, fecha, hora, nota, monto: s.precio, cargoServicio: cargo, metodo: REGLAS.PAGO_CON_SALDO, estado: 'Pagado',
       codigo: String(Math.floor(1000 + Math.random() * 9000)), calificado: false, historial: [], mensajes: [],
+      aceptaAntesDe: new Date(REGLAS.aceptaAntesDe(Date.now(), `${fecha}T${hora}:00-03:00`, s.urgencia)).toISOString(),
     };
     moverSaldoLocal(r.clienteId, 'pago_servicio', -total, { solicitudId: id,
       nota: cargo ? `Pago del pedido ${id}: ${s.nombre} (incluye ${clp.format(cargo)} de cargo de servicio)` : `Pago del pedido ${id}: ${s.nombre}` });
@@ -329,7 +348,7 @@ const Local = {
   },
   async enviarPostulacion(f, d) {
     const fd = new FormData(f);
-    const docs = [['doc_cedula', 'Cédula'], ['doc_selfie', 'Selfie'], ['doc_antecedentes', 'Antecedentes'], ['doc_empresa', 'RUT e inicio de actividades']]
+    const docs = DOCUMENTOS.map(([tipo, campo]) => [campo, ETIQUETA_DOC[tipo]])
       .filter(([k]) => fd.get(k) && fd.get(k).name).map(([, t]) => ({ nombre: t }));
     S.postulaciones.push({
       id: 'PO-' + (S.seq++), tipo: d.tipo, nombre: d.nombre, rut: d.rut, contacto: d.contacto, correo: d.correo, telefono: d.telefono,
@@ -343,13 +362,14 @@ const Local = {
     p.estado = ok ? 'Aprobado' : 'Rechazado';
     return p.nombre;
   },
-  // Solicitudes sin respuesta en 24 horas y garantías cumplidas (en Supabase lo hace procesar_vencimientos()).
+  // Solicitudes sin respuesta a tiempo (24 horas, o 15 minutos en una urgencia) y garantías cumplidas
+  // (en Supabase lo hace procesar_vencimientos()).
   async vencimientos() {
     let vencidas = 0, cerradas = 0;
     const ahora = Date.now();
     for (const r of S.reservas) {
-      if (r.estado === 'Pagado' && ahora - new Date(r.historial[0].fecha).getTime() > REGLAS.HORAS_PARA_ACEPTAR * 3600e3) {
-        setEstado(r, 'Vencido', `Nadie aceptó en 24 horas: se devolvió el pago completo ${aQuien(r, totalPagado(r), `Devolución del pedido ${r.numero}: nadie lo aceptó`)}.`); vencidas++;
+      if (r.estado === 'Pagado' && ahora > plazoParaAceptar(r)) {
+        setEstado(r, 'Vencido', `Nadie aceptó en ${textoPlazo(r)}: se devolvió el pago completo ${aQuien(r, totalPagado(r), `Devolución del pedido ${r.numero}: nadie lo aceptó`)}.`); vencidas++;
       } else if (r.estado === 'Garantía vigente' && r.garantiaVence && r.garantiaVence < diasDesdeHoy(0)) {
         setEstado(r, 'Cerrado', 'Sin reclamos: la garantía retenida se pagó al prestador.'); cerradas++;
       }
@@ -362,8 +382,8 @@ const Local = {
     if (accion === 'sim-aceptar') { r.tecnico = (p.tecnicos || [p.nombre])[0]; setEstado(r, 'Aceptado', `Técnico asignado: ${r.tecnico}.`); return 'El prestador aceptó tu solicitud'; }
     if (accion === 'sim-vencer') {
       const donde = aQuien(r, totalPagado(r), `Devolución del pedido ${r.numero}: nadie lo aceptó`);
-      setEstado(r, 'Vencido', `Nadie aceptó en 24 horas: se devolvió el pago completo ${donde}.`);
-      return `Pasaron 24 horas sin respuesta. Te devolvimos el pago completo${donde.includes('saldo') ? ' a tu saldo en Walvo' : ''}.`;
+      setEstado(r, 'Vencido', `Nadie aceptó en ${textoPlazo(r)}: se devolvió el pago completo ${donde}.`);
+      return `Pasaron ${textoPlazo(r)} sin respuesta. Te devolvimos el pago completo${donde.includes('saldo') ? ' a tu saldo en Walvo' : ''}.`;
     }
     if (accion === 'sim-iniciar') { setEstado(r, 'En curso'); return 'El prestador llegó'; }
     if (accion === 'sim-codigo') { confirmarLocal(r); return 'Servicio confirmado. Se liberó el pago al prestador.'; }
@@ -435,6 +455,13 @@ const Nube = {
     return data;
   },
   rpc(nombre, args) { return this.q(this.sb.rpc(nombre, args)); },
+  // Lee con las columnas de urgencias (migración 20261214040000). Si la base todavía no las tiene, lee sin ellas.
+  async conRespaldo(consulta, respaldo) {
+    try { return await this.q(consulta()); } catch (e) {
+      console.warn('Lectura sin las columnas de urgencias', e);
+      return this.q(respaldo());
+    }
+  },
 
   // Como cliente se ve lo de cliente (y el administrador suma su panel). Como prestador solo ven su panel las cuentas
   // aprobadas por Walvo. Sin sesión, la próxima vez se entra de nuevo eligiendo cómo.
@@ -472,10 +499,12 @@ const Nube = {
     const sb = this.sb;
     const hoy = hoySantiago();
     const [cats, coms, prest, serv, res, hor, ocup] = await Promise.all([
-      this.q(sb.from('categorias').select('id, nombre, slug, descripcion').eq('activa', true).order('id')),
+      this.conRespaldo(() => sb.from('categorias').select('id, nombre, slug, descripcion, permite_urgencia').eq('activa', true).order('id'),
+        () => sb.from('categorias').select('id, nombre, slug, descripcion').eq('activa', true).order('id')),
       this.q(sb.from('comunas').select('id, nombre').order('id')),
       this.q(sb.from('prestadores_publicos').select('*')),
-      this.q(sb.from('servicios').select('id, prestador_id, categoria_id, nombre, incluye, precio_clp, unidad, duracion_min, activo')),
+      this.conRespaldo(() => sb.from('servicios').select('id, prestador_id, categoria_id, nombre, incluye, precio_clp, unidad, duracion_min, activo, urgencia'),
+        () => sb.from('servicios').select('id, prestador_id, categoria_id, nombre, incluye, precio_clp, unidad, duracion_min, activo')),
       this.q(sb.from('resenas_publicas').select('*').order('creado_en', { ascending: false })),
       this.q(sb.from('servicio_horarios').select('servicio_id, fecha, desde, hasta').gte('fecha', hoy).order('fecha').order('desde').limit(10000)),
       this.q(sb.from('horas_ocupadas').select('servicio_id, inicio, fin').limit(10000)),
@@ -486,7 +515,7 @@ const Nube = {
     for (const o of ocup) marcarOcupada(o.servicio_id, o.inicio, o.fin);
     const slugDe = Object.fromEntries(cats.map(c => [c.id, c.slug]));
     const comunaDe = Object.fromEntries(coms.map(c => [c.id, c.nombre]));
-    reemplazar(CATEGORIAS, cats.map(c => ({ id: c.slug, dbId: c.id, nombre: c.nombre, desc: c.descripcion || '' })));
+    reemplazar(CATEGORIAS, cats.map(c => ({ id: c.slug, dbId: c.id, nombre: c.nombre, desc: c.descripcion || '', urgencia: !!c.permite_urgencia })));
     reemplazar(COMUNAS, coms.map(c => c.nombre));
     coms.forEach(c => { COMUNA_ID[c.nombre] = c.id; });
     reemplazar(PRESTADORES, prest.map(p => ({
@@ -497,7 +526,7 @@ const Nube = {
     })));
     reemplazar(SERVICIOS, serv.map(s => ({
       id: s.id, prestadorId: s.prestador_id, cat: slugDe[s.categoria_id], nombre: s.nombre, precio: s.precio_clp, unidad: s.unidad,
-      duracionMin: s.duracion_min, incluye: (s.incluye || '').split('\n').filter(Boolean), activo: s.activo,
+      duracionMin: s.duracion_min, incluye: (s.incluye || '').split('\n').filter(Boolean), activo: s.activo, urgencia: !!s.urgencia,
     })));
     S.resenas = res.map(r => ({ prestadorId: r.prestador_id, autor: r.autor, puntaje: r.puntaje, comentario: r.comentario, fecha: r.creado_en }));
     S.reservas = []; S.postulaciones = [];
@@ -629,6 +658,7 @@ const Nube = {
       resolucion: reclamo?.resolucion || gar?.resolucion || null,
       reembolso: gar?.estado === 'ejecutada' && s.estado === 'cerrado' ? gar.monto_retenido : null,
       cargoCancelacion: s.cargo_cancelacion_clp, intentosCodigo: s.intentos_codigo,
+      aceptaAntesDe: s.acepta_antes_de, creadoEn: s.creado_en,
     };
   },
 
@@ -699,7 +729,8 @@ const Nube = {
   async crearServicio(d, horarios) {
     const catId = CATEGORIAS.find(c => c.id === d.cat)?.dbId;
     const nuevo = await this.q(this.sb.from('servicios').insert({ prestador_id: SESION.prestadorId, categoria_id: catId, nombre: d.nombre,
-      incluye: d.incluye.join('\n') || null, precio_clp: d.precio, unidad: d.unidad, duracion_min: d.duracionMin, activo: false })
+      incluye: d.incluye.join('\n') || null, precio_clp: d.precio, unidad: d.unidad, duracion_min: d.duracionMin, activo: false,
+      ...(d.urgencia ? { urgencia: true } : {}) })
       .select('id').single());
     await this.guardarHorarios(nuevo.id, horarios);
     await this.cambiarServicio(nuevo.id, true);
@@ -709,6 +740,7 @@ const Nube = {
     return this.rpc('guardar_horarios', { p_servicio: servicioId, p_horarios: lista });
   },
   cambiarServicio(id, activo) { return this.q(this.sb.from('servicios').update({ activo }).eq('id', id)); },
+  cambiarUrgencia(id, urgencia) { return this.q(this.sb.from('servicios').update({ urgencia: !!urgencia }).eq('id', id)); },
   async verificar(id, ok) {
     await this.rpc('verificar_prestador', { p_id: id, p_aprobar: ok });
     return PRESTADORES.find(p => p.id === id)?.nombre || 'El prestador';

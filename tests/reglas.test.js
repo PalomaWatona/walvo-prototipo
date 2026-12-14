@@ -76,9 +76,9 @@ test('cargoCancelacion cobra la mitad solo si estaba aceptado y faltan menos de 
 const fs = require('node:fs');
 const path = require('node:path');
 
-test('hay exactamente 5 motivos de garantía por cada una de las 8 categorías', () => {
+test('hay exactamente 5 motivos de garantía por cada una de las 9 categorías', () => {
   assert.deepEqual(Object.keys(R.MOTIVOS_GARANTIA).sort(),
-    ['armado', 'aseo', 'auto', 'belleza', 'eventos', 'fletes', 'mascotas', 'reparaciones']);
+    ['armado', 'aseo', 'auto', 'belleza', 'eventos', 'fletes', 'mascotas', 'reparaciones', 'veterinaria']);
   for (const [cat, ms] of Object.entries(R.MOTIVOS_GARANTIA)) {
     assert.equal(ms.length, 5, cat);
     for (const m of ms) {
@@ -87,7 +87,7 @@ test('hay exactamente 5 motivos de garantía por cada una de las 8 categorías',
     }
   }
   const codigos = Object.values(R.MOTIVOS_GARANTIA).flat().map(m => m.codigo);
-  assert.equal(new Set(codigos).size, 40);
+  assert.equal(new Set(codigos).size, 45);
 });
 
 test('textoMotivo y motivosDe', () => {
@@ -99,7 +99,8 @@ test('textoMotivo y motivosDe', () => {
 });
 
 test('los motivos de las migraciones son los mismos de js/reglas.js', () => {
-  const sql = ['20261213190000_motivos_garantia.sql', '20261214030000_categorias_reparaciones_armado_fletes.sql']
+  const sql = ['20261213190000_motivos_garantia.sql', '20261214030000_categorias_reparaciones_armado_fletes.sql',
+    '20261214040000_veterinaria_y_urgencias.sql']
     .map(f => fs.readFileSync(path.join(__dirname, '../supabase/migrations', f), 'utf8')).join('\n');
   const filas = [...sql.matchAll(/\('([a-z_]+)', '([a-z]+)', (\d+), '((?:[^']|'')*)'\)/g)]
     .map(([, codigo, cat, orden, texto]) => ({ codigo, cat, orden: Number(orden), texto: texto.replace(/''/g, "'") }));
@@ -187,4 +188,43 @@ test('códigos de invitación: 6 letras y números, sin caracteres que se confun
   assert.ok(!R.codigoInvitacionValido('ABC23KX'));
   assert.ok(!R.codigoInvitacionValido('ABCO1I'), 'sin O, 1 ni I');
   assert.ok(!R.codigoInvitacionValido(null));
+});
+
+/* ---------- servicios de urgencia ---------- */
+const MIGRACION_URGENCIAS = path.join(__dirname, '../supabase/migrations/20261214040000_veterinaria_y_urgencias.sql');
+
+test('urgencias: se contratan desde 30 minutos antes; los demás servicios, desde 2 horas antes', () => {
+  assert.equal(R.anticipacionMin(true), 30);
+  assert.equal(R.anticipacionMin(false), 120);
+  assert.equal(R.anticipacionMin(undefined), 120);
+});
+
+test('urgencias: 15 minutos para aceptar si es para las próximas 2 horas; si no, 24 horas', () => {
+  const pago = Date.parse('2026-12-14T15:00:00Z');
+  const en = min => new Date(pago + min * 60e3).toISOString();
+  assert.equal(R.aceptaAntesDe(pago, en(30), true), pago + 15 * 60e3);
+  assert.equal(R.aceptaAntesDe(pago, en(119), true), pago + 15 * 60e3);
+  assert.equal(R.aceptaAntesDe(pago, en(120), true), pago + 24 * 3600e3);
+  assert.equal(R.aceptaAntesDe(pago, en(30), false), pago + 24 * 3600e3);
+  assert.equal(R.aceptaAntesDe(pago, en(600), false), pago + 24 * 3600e3);
+});
+
+test('urgencias: la app y la base usan los mismos plazos y las mismas categorías', () => {
+  const sql = fs.readFileSync(MIGRACION_URGENCIAS, 'utf8');
+  const U = R.URGENCIA;
+  const contratar = sql.slice(sql.indexOf('function contratar'));
+  const cuerpo = contratar.slice(0, contratar.indexOf('$$;'));
+  assert.ok(cuerpo.includes(`v_antes := case when v_serv.urgencia then interval '${U.anticipacionMin} minutes' else interval '${R.ANTICIPACION_HORAS} hours' end;`), 'anticipación');
+  assert.ok(cuerpo.includes(`v_inicio < now() + interval '${U.ventanaHoras} hours' then v_acepta := now() + interval '${U.minutosParaAceptar} minutes'`), 'plazo para aceptar');
+  const lista = sql.match(/set permite_urgencia = true where slug in \(([^)]+)\)/)[1].match(/'([a-z]+)'/g).map(x => x.slice(1, -1));
+  assert.deepEqual(lista.sort(), [...U.categorias].sort());
+  for (const c of U.categorias) assert.ok(R.MOTIVOS_GARANTIA[c], `${c} es una categoría de la app`);
+});
+
+test('urgencias: el seed marca las mismas categorías y la consulta veterinaria de ejemplo', () => {
+  const seed = fs.readFileSync(path.join(__dirname, '../supabase/seed.sql'), 'utf8');
+  for (const c of Object.keys(R.MOTIVOS_GARANTIA)) {
+    assert.match(seed, new RegExp(`'${c}', '[^']+', ${R.URGENCIA.categorias.includes(c)}\\)`), c);
+  }
+  assert.match(seed, /'Consulta veterinaria de urgencia a domicilio'[\s\S]*?, 35000, 'servicio', 60, true\)/);
 });

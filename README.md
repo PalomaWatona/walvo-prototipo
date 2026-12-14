@@ -81,6 +81,7 @@ Las migraciones:
 9. `20261213200000_garantia_7_dias_y_saldo.sql`: garantía de 7 días, saldo en Walvo, pago con saldo y recargas (ver abajo).
 10. `20261213210000_pago_solo_con_saldo.sql`: los servicios se pagan solo con el saldo en Walvo; `contratar()` rechaza tarjeta de crédito y de débito.
 11. `20261214030000_categorias_reparaciones_armado_fletes.sql`: categorías Reparaciones del hogar, Armado e instalación y Fletes y mudanzas, con sus motivos de garantía (ver abajo).
+12. `20261214040000_veterinaria_y_urgencias.sql`: categoría Veterinaria a domicilio, servicios de urgencia y `procesar_vencimientos()` cada minuto con pg_cron si se puede (ver abajo).
 
 ### Saldo en Walvo y recargas
 
@@ -108,7 +109,16 @@ Al reclamar la garantía, el cliente elige un motivo de una lista cerrada de 5 m
 
 Para agregar o cambiar un motivo: edita `js/reglas.js`, escribe una migración nueva que actualice la tabla, actualiza los términos y regenera el seed.
 
-Para agregar una categoría: súmala a `CATEGORIAS` en `js/data.js`, dale ícono en `ICO` de `js/app.js` y color (`--t-` y su nombre, en modo claro y oscuro) en `css/styles.css`, escribe sus 5 motivos como arriba, crea la categoría con una migración nueva y regenera el seed. `node --test` avisa si falta alguna de estas piezas. Así se agregaron Reparaciones del hogar, Armado e instalación y Fletes y mudanzas (migración `20261214030000`), que quedan activas apenas se aplica la migración: aparecen en el buscador y en el formulario de postulación, aunque todavía no tengan servicios publicados.
+Para agregar una categoría: súmala a `CATEGORIAS` en `js/data.js`, dale ícono en `ICO` de `js/app.js` y color (`--t-` y su nombre, en modo claro y oscuro) en `css/styles.css`, escribe sus 5 motivos como arriba, crea la categoría con una migración nueva y regenera el seed. `node --test` avisa si falta alguna de estas piezas. Así se agregaron Reparaciones del hogar, Armado e instalación y Fletes y mudanzas (migración `20261214030000`), que quedan activas apenas se aplica la migración: aparecen en el buscador y en el formulario de postulación, aunque todavía no tengan servicios publicados. Veterinaria a domicilio se agregó igual (migración `20261214040000`); quien postula a ella adjunta su título de médico veterinario, y el panel avisa al administrador si falta.
+
+### Servicios de urgencia
+
+El prestador marca un servicio como de urgencia con la casilla "Es un servicio de urgencia", al crearlo o después en Mis servicios. Solo aparece en las categorías con `categorias.permite_urgencia` (hoy Veterinaria a domicilio, Reparaciones del hogar y Automotriz); la base rechaza la marca en cualquier otra. Un servicio de urgencia:
+
+- se contrata desde 30 minutos antes (los demás, desde 2 horas antes);
+- si se contrata para las próximas 2 horas, el prestador tiene 15 minutos para aceptar (los demás, 24 horas). Si no acepta, `procesar_vencimientos()` devuelve todo al saldo.
+
+Los números están en `URGENCIA` de `js/reglas.js` y en `contratar()`; `node --test` revisa que calcen. Para habilitar urgencias en otra categoría: agrégala a `URGENCIA.categorias` y cámbiala en la base con una migración (`update categorias set permite_urgencia = true where slug = '...'`).
 
 ### Calendario y cancelación
 
@@ -159,12 +169,12 @@ En la integración (Project Settings > Integrations > GitHub), el «Working dire
 
 Los técnicos y prestadores independientes también tienen cuenta. Para ver la lista: `select email from auth.users where email like '%@walvo.test';`
 
-### Tareas programadas (opcional)
+### Tareas programadas
 
-Las solicitudes que nadie acepta en 24 horas se devuelven, y las garantías sin reclamo se cierran, con la función `procesar_vencimientos()`. El administrador la puede correr desde su panel. Para que corra sola, activa `pg_cron` en Database > Extensions y ejecuta:
+Las solicitudes que nadie acepta a tiempo se devuelven, y las garantías sin reclamo se cierran, con la función `procesar_vencimientos()`. El administrador la puede correr desde su panel. La migración `20261214040000` intenta activar `pg_cron` y programarla cada minuto, que hace falta para el plazo de 15 minutos de las urgencias. Si no pudo (lo dice un aviso en el registro de la migración, y `select * from cron.job;` no muestra `vencimientos`), activa `pg_cron` en Database > Extensions y ejecuta:
 
 ```sql
-select cron.schedule('vencimientos', '*/10 * * * *', 'select procesar_vencimientos()');
+select cron.schedule('vencimientos', '* * * * *', 'select public.procesar_vencimientos()');
 select cron.schedule('catalogo', '*/5 * * * *', 'refresh materialized view concurrently catalogo_busqueda');
 ```
 

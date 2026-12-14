@@ -13,6 +13,9 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const norm = s => String(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
 const fFecha = iso => { if (!iso) return ''; const [y, m, d] = iso.slice(0, 10).split('-'); return `${d}/${m}/${y}`; };
 const fMomento = iso => { const d = new Date(iso); return `${fFecha(d.toISOString())}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+// Hasta qué hora puede aceptar el prestador, en hora de Chile ("14:35", o "14:35 del 15/12" si es otro día).
+const fHoraPlazo = r => { const pl = partesSantiago(new Date(plazoParaAceptar(r)).toISOString()), hoy = hoySantiago();
+  return pl.fecha === hoy ? pl.hora : `${pl.hora} del ${fFecha(pl.fecha).slice(0, 5)}`; };
 const iniciales = n => n.replace(/(SpA|Ltda\.?|Dra?\.)/g, '').trim().split(/\s+/).slice(0, 2).map(p => p[0]).join('').toUpperCase();
 const estrellas = r => '★'.repeat(Math.round(r)) + '☆'.repeat(5 - Math.round(r));
 
@@ -58,6 +61,7 @@ const ICO = {
   reparaciones: '<path d="M15.5 3.8a4.6 4.6 0 0 0-4.6 6.3l-6.4 6.4a2 2 0 0 0 2.8 2.8l6.4-6.4a4.6 4.6 0 0 0 6.3-4.6l-2.9 2.1-2.6-.7-.7-2.6z"/>',
   armado: '<path d="M4.5 3.5h15v17h-15z"/><path d="M4.5 9.5h15M4.5 15h15"/><path d="M10.5 6.5h3M10.5 12.2h3M10.5 17.8h3"/>',
   fletes: '<path d="M2.5 6.5h11v10h-11z"/><path d="M13.5 9.5h4l3 3.5v3.5h-7"/><circle cx="6.5" cy="17.5" r="1.8"/><circle cx="16.5" cy="17.5" r="1.8"/>',
+  veterinaria: '<path d="M5 3.5H4v5a4.5 4.5 0 0 0 9 0v-5h-1"/><path d="M8.5 13v2.5a4.5 4.5 0 0 0 9 0V13"/><circle cx="17.5" cy="10.5" r="2.4"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   shield: '<path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M8.8 12l2.2 2.2 4.2-4.4"/>',
   lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
@@ -92,6 +96,10 @@ const BADGE_ESTADO = {
   'Cerrado': '', 'Rechazado': 'bad', 'Vencido': 'bad', 'Cancelado': 'bad', 'Reembolsado': 'bad', 'En disputa': 'bad',
 };
 const badgeEstado = e => `<span class="badge ${BADGE_ESTADO[e] ?? ''}">${esc(e)}</span>`;
+// Servicio de urgencia: se contrata desde 30 minutos antes y el prestador tiene 15 minutos para aceptar.
+const U = REGLAS.URGENCIA;
+const badgeUrgencia = s => s.urgencia ? `<span class="badge warn">${ico('bolt')} Urgencias</span>` : '';
+const textoUrgencia = `Atiende urgencias: puedes pedirlo desde ${U.anticipacionMin} minutos antes. Si es para las próximas ${U.ventanaHoras} horas, el prestador tiene ${U.minutosParaAceptar} minutos para aceptar o te devolvemos todo a tu saldo.`;
 
 function avatar(p, lg = false) {
   return `<span class="avatar${lg ? ' lg' : ''}" style="background:${p.color}" aria-hidden="true">${esc(iniciales(p.nombre))}</span>`;
@@ -110,7 +118,7 @@ function tarjetaServicio(s) {
     <span class="svc-body">
       <span class="title">${esc(s.nombre)}</span>
       <span class="svc-price"><span class="price">${fmt(s.precio)}</span><span class="muted small">${esc(unidadTexto(s))}</span></span>
-      <span class="tags">${selloPrestador(p)}<span class="badge">${ico('clock')} ${esc(duracionTexto(s.duracionMin))}</span></span>
+      <span class="tags">${badgeUrgencia(s)}${selloPrestador(p)}<span class="badge">${ico('clock')} ${esc(duracionTexto(s.duracionMin))}</span></span>
     </span>
     <span class="svc-foot"><span class="prov">${avatar(p)}<span><span class="prov-name">${esc(p.nombre)}</span>${notaRating(p)}</span></span></span>
   </a>`;
@@ -237,6 +245,7 @@ function vistaServicios(q) {
   let lista = catalogo().filter(s => {
     const p = prestador(s.prestadorId);
     if (q.cat && s.cat !== q.cat) return false;
+    if (q.urgencia && !s.urgencia) return false;
     if (q.comuna && !p.comunas.includes(q.comuna)) return false;
     if (q.q) {
       const texto = norm([s.nombre, s.incluye.join(' '), p.nombre, categoria(s.cat).nombre].join(' '));
@@ -268,6 +277,7 @@ function vistaServicios(q) {
           <option value="precio-asc"${orden === 'precio-asc' ? ' selected' : ''}>Menor precio</option>
           <option value="precio-desc"${orden === 'precio-desc' ? ' selected' : ''}>Mayor precio</option>
         </select>
+        <label class="check" style="margin-top:14px"><input type="checkbox" name="urgencia" value="si"${q.urgencia ? ' checked' : ''}> Solo servicios de urgencia</label>
         <input type="hidden" name="cat" value="${esc(q.cat || '')}">
         <button class="btn primary block" style="margin-top:18px">Aplicar filtros</button>
       </form>
@@ -320,6 +330,7 @@ function vistaServicio(id) {
           <div><dt>Duración aproximada</dt><dd>${esc(duracionTexto(s.duracionMin))}</dd></div>
           <div><dt>Garantía</dt><dd>${DIAS_GARANTIA} días</dd></div>
         </dl>
+        ${s.urgencia ? `<div class="note warn" style="margin-bottom:16px">${ico('bolt')} ${textoUrgencia}${s.cat === 'veterinaria' ? ' Si tu mascota está en riesgo vital, llévala de inmediato a una clínica veterinaria.' : ''}</div>` : ''}
         <h3>Qué incluye</h3>
         <ul class="list-plain">${s.incluye.map(i => `<li>${esc(i)}</li>`).join('')}</ul>
       </div>
@@ -346,7 +357,7 @@ function vistaServicio(id) {
         ${formulario}
       </div>
       <div class="ticket-cut"></div>
-      <div class="ticket-bottom small muted" style="display:flex;gap:10px">${ico('lock')}<span>Tu pago queda guardado hasta que confirmes con tu código. Si nadie acepta en 24 horas, te devolvemos todo.</span></div>
+      <div class="ticket-bottom small muted" style="display:flex;gap:10px">${ico('lock')}<span>Tu pago queda guardado hasta que confirmes con tu código. Si nadie acepta en ${s.urgencia ? `el plazo (${U.minutosParaAceptar} minutos si es para las próximas ${U.ventanaHoras} horas, 24 horas si es más adelante)` : '24 horas'}, te devolvemos todo.</span></div>
     </aside>
   </div>`;
 }
@@ -529,7 +540,7 @@ function bloqueChat(r) {
 function accionesCliente(r) {
   let html = '';
   if (r.estado === 'Pagado') {
-    html += `<div class="card"><div class="note">${esc(prestador(r.prestadorId).nombre)} tiene 24 horas para aceptar. Si no responde, te devolvemos el pago completo.</div></div>`;
+    html += `<div class="card"><div class="note">${esc(prestador(r.prestadorId).nombre)} tiene ${textoPlazo(r)} para aceptar, hasta las ${fHoraPlazo(r)}. Si no responde, te devolvemos el pago completo.</div></div>`;
   }
   if (r.estado === 'Pagado' || (r.estado === 'Aceptado' && horasHasta(r) >= 24)) {
     html += `<div class="card"><h3>¿Cambiaste de planes?</h3><p class="muted small">Puedes cancelar sin costo hasta 24 horas antes del servicio.</p>
@@ -560,7 +571,7 @@ function accionesCliente(r) {
   }
   const demo = [];
   if (enNube()) return html;   // con Supabase, la otra parte entra con su propia cuenta
-  if (r.estado === 'Pagado') demo.push(['sim-aceptar', 'El prestador acepta'], ['sim-vencer', 'Pasan 24 horas sin respuesta']);
+  if (r.estado === 'Pagado') demo.push(['sim-aceptar', 'El prestador acepta'], ['sim-vencer', `Pasan ${textoPlazo(r)} sin respuesta`]);
   if (r.estado === 'Aceptado') demo.push(['sim-iniciar', 'El prestador llega']);
   if (r.estado === 'En curso') demo.push(['sim-codigo', 'El prestador ingresa tu código']);
   if (r.estado === 'Garantía vigente') demo.push(['sim-fin', `Pasan los ${DIAS_GARANTIA} días de garantía`]);
@@ -575,7 +586,7 @@ function accionesCliente(r) {
 function accionesPrestador(r) {
   const p = prestador(r.prestadorId);
   if (r.estado === 'Pagado') {
-    return `<div class="card"><h2>Nueva solicitud</h2><p>El cliente ya pagó ${fmt(r.monto)} y el dinero está en custodia.</p>
+    return `<div class="card"><h2>Nueva solicitud</h2><p>El cliente ya pagó ${fmt(r.monto)} y el dinero está en custodia. Tienes hasta las ${fHoraPlazo(r)} para aceptar; si no, se le devuelve el pago.</p>
       ${p.tipo === 'empresa' ? `<label class="field"><span>Técnico asignado</span><select id="tecnico">${p.equipo.map(t => `<option value="${esc(t.id)}">${esc(t.nombre)}</option>`).join('')}</select></label>` : ''}
       <div class="btn-row"><button class="btn primary" data-action="aceptar" data-id="${r.id}">Aceptar solicitud</button>
       <button class="btn danger" data-action="rechazar" data-id="${r.id}">Rechazar</button></div></div>`;
@@ -735,6 +746,7 @@ function formularioPostulacion() {
         <label class="field"><span>Selfie</span><input type="file" name="doc_selfie" accept="image/*"></label>
         <label class="field"><span>Certificado de antecedentes</span><input type="file" name="doc_antecedentes" accept="image/*,.pdf"></label>
         <label class="field"><span>Si eres empresa: RUT e inicio de actividades</span><input type="file" name="doc_empresa" accept="image/*,.pdf"></label>
+        <label class="field"><span>Si ofreces Veterinaria a domicilio: tu título de médico veterinario</span><input type="file" name="doc_titulo" accept="image/*,.pdf"></label>
       </div>
       <p class="muted small">${enNube() ? 'Tus documentos quedan en un archivo privado que solo ve el equipo de Walvo. Cada archivo puede pesar hasta 10 MB.' : 'En este prototipo los archivos no se envían a ningún lado.'}</p>
       <label class="check plain" style="margin-bottom:20px"><input type="checkbox" required> Acepto los términos y entiendo que presto servicios de forma independiente.</label>
@@ -751,8 +763,10 @@ function vistaPostulacion() {
       ${formularioPostulacion()}</div>`;
   }
   const p = prestador(SESION.prestadorId);
-  const etiquetas = { cedula: 'Cédula', selfie: 'Selfie', antecedentes: 'Certificado de antecedentes', empresa: 'RUT e inicio de actividades' };
-  const tipos = p.tipo === 'empresa' ? ['cedula', 'selfie', 'antecedentes', 'empresa'] : ['cedula', 'selfie', 'antecedentes'];
+  const etiquetas = { cedula: 'Cédula', selfie: 'Selfie', antecedentes: 'Certificado de antecedentes', empresa: 'RUT e inicio de actividades',
+    titulo: 'Título de médico veterinario' };
+  const tipos = [...(p.tipo === 'empresa' ? ['cedula', 'selfie', 'antecedentes', 'empresa'] : ['cedula', 'selfie', 'antecedentes']),
+    ...(p.categorias.includes('veterinaria') ? ['titulo'] : [])];
   const docs = tipos.map(t => SESION.documentos.includes(t)
     ? `<li>${ico('check')} ${etiquetas[t]}: enviado</li>`
     : `<li><form data-form="subir-doc" class="chat-form" style="align-items:center"><input type="hidden" name="tipo" value="${t}">
@@ -859,11 +873,13 @@ function vistaPanel(tab) {
 function panelServicios(p) {
   const propios = SERVICIOS.filter(s => s.prestadorId === p.id);
   const cats = CATEGORIAS.filter(c => p.categorias.includes(c.id));
+  const catsUrgencia = cats.filter(c => c.urgencia);
   const diasCon = id => Object.keys(HORARIOS[id] || {}).length;
   const lista = propios.length ? `<div class="grid cols-3">${propios.map(s => `<div>${tarjetaServicio(s)}
     <div class="btn-row" style="margin-top:8px;align-items:center">${s.activo === false ? '<span class="badge warn">Pausado</span>' : '<span class="badge ok">Publicado</span>'}
     <button class="btn sm" data-action="servicio-activo" data-servicio="${s.id}" data-activo="${s.activo === false ? '1' : '0'}">${s.activo === false ? 'Volver a publicar' : 'Pausar'}</button>
     <button class="btn sm" data-action="editar-horarios" data-servicio="${s.id}" aria-expanded="${panelServicios.editando === s.id}">${ico('cal')} Horarios</button></div>
+    ${permiteUrgencia(s.cat) || s.urgencia ? `<label class="check plain small" style="margin-top:8px"><input type="checkbox" data-action="servicio-urgencia" data-servicio="${s.id}" data-urgencia="${s.urgencia ? '0' : '1'}"${s.urgencia ? ' checked' : ''}> Es un servicio de urgencia</label>` : ''}
     <p class="small ${diasCon(s.id) ? 'muted' : 'warn-text'}" style="margin:6px 0 0">${diasCon(s.id) ? `Atiende ${diasCon(s.id)} día${diasCon(s.id) === 1 ? '' : 's'} desde hoy` : 'Sin horarios: los clientes no lo pueden contratar'}</p></div>`).join('')}</div>`
     : '<p class="muted">Todavía no tienes servicios publicados.</p>';
   const editado = propios.find(s => s.id === panelServicios.editando);
@@ -884,6 +900,8 @@ function panelServicios(p) {
       <label class="field"><span>Duración aproximada (minutos)</span><input name="duracion" type="number" min="15" step="15" inputmode="numeric"></label>
     </div>
     <label class="field"><span>Qué incluye, una línea por ítem</span><textarea name="incluye" required></textarea></label>
+    ${catsUrgencia.length ? `<div class="field"><label class="check"><input type="checkbox" name="urgencia" value="si"> ${ico('bolt')} Es un servicio de urgencia</label>
+      <p class="muted small" style="margin:6px 0 0">Los clientes lo pueden pedir desde ${U.anticipacionMin} minutos antes. Si lo piden para las próximas ${U.ventanaHoras} horas, tienes ${U.minutosParaAceptar} minutos para aceptar; si no, Walvo les devuelve el pago. Solo en ${catsUrgencia.map(c => c.nombre).join(', ')}.</p></div>` : ''}
     <div class="field"><span class="field-label">Días y horarios en que atiendes</span>
       <p class="muted small" style="margin:0 0 10px">Los clientes solo podrán elegir horas dentro de estos horarios. Puedes cambiarlos cuando quieras.</p>
       ${editorAgenda('nuevo')}</div>
@@ -923,7 +941,7 @@ function vistaAdmin(tab) {
       <div class="card table-wrap"><h2>Todos los servicios</h2><table class="data"><thead><tr><th>Pedido</th><th>Servicio</th><th>Cliente</th><th>Prestador</th><th>Estado</th><th class="r">Monto</th></tr></thead><tbody>
       ${[...R].sort((a, b) => numeroPedido(b) - numeroPedido(a)).map(r => `<tr><td><a href="#/reserva/${r.id}">${esc(r.numero)}</a></td><td>${esc(servicio(r.servicioId).nombre)}</td><td>${esc(r.clienteNombre)}</td><td>${esc(prestador(r.prestadorId).nombre)}</td><td>${badgeEstado(r.estado)}</td><td class="r">${fmt(r.monto)}</td></tr>`).join('')}
       </tbody></table></div>
-      <div class="card" style="margin-top:16px"><h3>Plazos vencidos</h3><p class="muted small">Devuelve el pago de las solicitudes que nadie aceptó en ${HORAS_PARA_ACEPTAR} horas y paga la garantía de las que terminaron sin reclamos.${enNube() ? ' En Supabase esto puede correr solo cada hora con pg_cron.' : ''}</p>
+      <div class="card" style="margin-top:16px"><h3>Plazos vencidos</h3><p class="muted small">Devuelve el pago de las solicitudes que nadie aceptó a tiempo (${HORAS_PARA_ACEPTAR} horas, o ${U.minutosParaAceptar} minutos en una urgencia) y paga la garantía de las que terminaron sin reclamos.${enNube() ? ' Con pg_cron activo en Supabase, esto corre solo cada minuto.' : ''}</p>
       <button class="btn" data-action="vencimientos">Procesar plazos vencidos</button></div>`;
   } else if (tab === 'verificaciones') {
     const ps = [...S.postulaciones].sort((a, b) => b.fecha.localeCompare(a.fecha));
@@ -936,7 +954,8 @@ function vistaAdmin(tab) {
         ${p.motivo ? `<p class="small muted" style="margin:0 0 8px">Motivo del rechazo: ${esc(p.motivo)}</p>` : ''}
         <div class="tags">${p.documentos.length ? p.documentos.map(d => typeof d === 'string' ? `<span class="badge">${ico('check')} ${esc(d)}</span>`
           : d.ruta ? `<button class="badge" data-action="ver-doc" data-ruta="${esc(d.ruta)}" data-bucket="${esc(d.bucket || 'documentos')}">${ico('check')} ${esc(d.nombre)}, ver</button>`
-          : `<span class="badge">${ico('check')} ${esc(d.nombre)}</span>`).join('') : `<span class="badge ${p.estado === 'Pendiente' ? 'bad' : ''}">Sin documentos</span>`}</div></div>
+          : `<span class="badge">${ico('check')} ${esc(d.nombre)}</span>`).join('') : `<span class="badge ${p.estado === 'Pendiente' ? 'bad' : ''}">Sin documentos</span>`}</div>
+        ${faltaTitulo(p) ? `<div class="note warn small" style="margin-top:8px">Postula a Veterinaria a domicilio y no adjuntó su título de médico veterinario. Revísalo antes de aprobar.</div>` : ''}</div>
         ${botonesVerificacion(p)}
       </div>`).join('') : vacio('check', 'No hay postulaciones por revisar.');
   } else if (tab === 'disputas') {
@@ -966,6 +985,9 @@ function vistaAdmin(tab) {
 }
 
 // Las postulaciones del formulario se aprueban con la Edge Function que crea la cuenta del prestador.
+// Veterinaria a domicilio pide el título profesional: se avisa si la postulación no lo trae.
+const faltaTitulo = p => p.estado === 'Pendiente' && p.categorias.includes('veterinaria')
+  && !p.documentos.some(d => (typeof d === 'string' ? d : d.nombre) === ETIQUETA_DOC.titulo);
 function botonesVerificacion(p) {
   if (enNube() && p.origen === 'formulario') {
     if (p.estado === 'Pendiente') return `<div class="btn-row"><button class="btn primary sm" data-action="aprobar-postulacion" data-postulacion="${p.id}">Aprobar y crear cuenta</button>
@@ -1182,6 +1204,12 @@ const ACCIONES = {
     if (panelServicios.editando) $(`form[data-servicio="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'start' });
     return NADA;
   },
+  async 'servicio-urgencia'(el) {
+    const urgencia = el.dataset.urgencia === '1';
+    await Datos.cambiarUrgencia(el.dataset.servicio, urgencia);
+    toast(urgencia ? `Marcado como urgencia: se puede pedir desde ${U.anticipacionMin} minutos antes y tienes ${U.minutosParaAceptar} minutos para aceptar`
+      : 'Ya no es un servicio de urgencia: se pide con 2 horas de anticipación y tienes 24 horas para aceptar');
+  },
   async 'servicio-activo'(el) {
     const activo = el.dataset.activo === '1';
     await Datos.cambiarServicio(el.dataset.servicio, activo);
@@ -1224,7 +1252,7 @@ const ACCIONES = {
   },
   async 'aprobar-postulacion'(el) {
     const p = S.postulaciones.find(x => x.id === el.dataset.postulacion);
-    if (!confirm(`¿Aprobar a ${p.nombre}? Se crea su cuenta de prestador con el correo ${p.correo} y podrá publicar servicios en las categorías que marcó.`)) return NADA;
+    if (!confirm(`¿Aprobar a ${p.nombre}? Se crea su cuenta de prestador con el correo ${p.correo} y podrá publicar servicios en las categorías que marcó.${faltaTitulo(p) ? ' Ojo: postula a Veterinaria a domicilio y no adjuntó su título de médico veterinario.' : ''}`)) return NADA;
     const r = await Datos.aprobarPostulacion(p.id);
     await Datos.recargar(); pintarCuenta(); render();
     mostrarAprobacion(r, p.nombre);
@@ -1338,8 +1366,10 @@ const FORMULARIOS = {
   async servicio(f, d) {
     const horarios = JSON.parse(d.horarios || '{}');
     if (!Object.keys(horarios).length) { toast('Marca en el calendario al menos un día con su horario', true); return NADA; }
+    if (d.urgencia && !permiteUrgencia(d.cat)) { toast(`${categoria(d.cat).nombre} no admite servicios de urgencia. Desmarca la casilla o elige otra categoría`, true); return NADA; }
     await Datos.crearServicio({ cat: d.cat, nombre: d.nombre.trim(), precio: Number(d.precio), unidad: d.unidad,
-      duracionMin: d.duracion ? Number(d.duracion) : null, incluye: d.incluye.split('\n').map(x => x.trim()).filter(Boolean) }, horarios);
+      duracionMin: d.duracion ? Number(d.duracion) : null, incluye: d.incluye.split('\n').map(x => x.trim()).filter(Boolean),
+      urgencia: !!d.urgencia }, horarios);
     delete AGENDAS.nuevo;
     toast('Servicio publicado con sus horarios');
   },

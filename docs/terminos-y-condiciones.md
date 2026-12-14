@@ -92,7 +92,7 @@ En estos términos, "Walvo", "nosotros" y "la plataforma" se refieren a esa soci
 
 ## 6. Prestadores
 
-6.1. **Postulación.** Quien quiera ofrecer servicios llena el formulario de postulación con su tipo de cuenta (independiente o empresa), nombre o razón social, RUT, datos de contacto, categorías, comunas donde atiende, experiencia y documentos: cédula de identidad por ambos lados, una selfie para comparar, certificado de antecedentes vigente y, si es empresa, su RUT e inicio de actividades. Al postular, el prestador declara que presta sus servicios de forma independiente.
+6.1. **Postulación.** Quien quiera ofrecer servicios llena el formulario de postulación con su tipo de cuenta (independiente o empresa), nombre o razón social, RUT, datos de contacto, categorías, comunas donde atiende, experiencia y documentos: cédula de identidad por ambos lados, una selfie para comparar, certificado de antecedentes vigente; si es empresa, su RUT e inicio de actividades, y si postula a la categoría Veterinaria a domicilio, su título de médico veterinario. Al postular, el prestador declara que presta sus servicios de forma independiente.
 
 6.2. **Aprobación.** Un administrador de Walvo revisa cada postulación. Si la aprueba, Walvo crea la cuenta del prestador y le envía un enlace de un solo uso para que él mismo cree su clave. Walvo puede rechazar una postulación cuando los documentos no permitan verificar la identidad o los antecedentes del postulante.
 
@@ -105,7 +105,8 @@ En estos términos, "Walvo", "nosotros" y "la plataforma" se refieren a esa soci
 - emitir al cliente la boleta o factura por el valor del servicio y cumplir sus obligaciones tributarias;
 - informar por escrito, en la boleta o en otro documento, el plazo durante el cual responde por el servicio (artículo 41 de la Ley 19.496);
 - atender los reclamos de garantía según la sección 11;
-- no pedir ni recibir pagos fuera de Walvo por servicios contratados en la plataforma.
+- no pedir ni recibir pagos fuera de Walvo por servicios contratados en la plataforma;
+- si presta servicios de Veterinaria a domicilio, hacerlo personalmente o con médicos veterinarios titulados de su equipo, y cumplir las normas sobre medicamentos, recetas y ejercicio de la profesión.
 
 6.5. **Empresas y técnicos.** Una empresa prestadora asigna a cada solicitud un técnico de su equipo y responde por él como por sí misma.
 
@@ -123,15 +124,19 @@ En estos términos, "Walvo", "nosotros" y "la plataforma" se refieren a esa soci
 
 7.5. **Cargo de servicio.** Por cada servicio que contrata, el cliente paga a Walvo un cargo de servicio fijo de **$790**, aparte del precio del servicio. El cargo es de Walvo y no se descuenta de lo que recibe el prestador. Walvo devuelve el cargo junto con el precio cuando devuelve todo lo pagado (secciones 9.4, 10.1, 10.2 y 11.5). En una cancelación con menos de 24 horas de anticipación, el cargo no se devuelve. Walvo puede cambiar el monto del cargo para los servicios que se contraten después del cambio, y lo muestra siempre antes del pago.
 
+7.6. **Servicios de urgencia.** En las categorías que Walvo habilite para urgencias, hoy Veterinaria a domicilio, Reparaciones del hogar y Automotriz, el prestador puede marcar un servicio como de urgencia. La publicación lo muestra así. Al marcarlo, el prestador se compromete a revisar sus solicitudes con frecuencia durante los horarios que publicó, porque tiene menos tiempo para aceptar (sección 8.4). El prestador puede quitar la marca cuando quiera; las solicitudes ya pagadas conservan el plazo con que se hicieron.
+
 ## 8. Cómo se contrata un servicio
 
 8.1. El cliente elige el servicio, la comuna (que debe estar entre las que atiende el prestador), la dirección, la fecha y la hora de inicio en el calendario del prestador.
 
-8.2. Las horas de inicio se ofrecen cada 30 minutos, con al menos 2 horas de anticipación, y el servicio completo (según su duración, o una hora si no la indica) tiene que caber en el horario del prestador. Las horas ya reservadas por otro cliente se muestran ocupadas.
+8.2. Las horas de inicio se ofrecen cada 30 minutos, con al menos 2 horas de anticipación (30 minutos si es un servicio de urgencia), y el servicio completo (según su duración, o una hora si no la indica) tiene que caber en el horario del prestador. Las horas ya reservadas por otro cliente se muestran ocupadas.
 
 8.3. Nadie puede contratar sus propios servicios.
 
-8.4. La solicitud queda hecha cuando el pago se aprueba. Desde ese momento el prestador tiene **24 horas** para aceptarla o rechazarla.
+8.4. La solicitud queda hecha cuando el pago se aprueba. Desde ese momento el prestador tiene **24 horas** para aceptarla o rechazarla. Si es un servicio de urgencia y la hora de inicio es dentro de las 2 horas siguientes al pago, el plazo es de **15 minutos**.
+
+8.5. **Urgencias veterinarias.** Walvo no es un servicio de emergencias. Una consulta veterinaria a domicilio, aunque sea de urgencia, depende de que un prestador la acepte y llegue a la hora elegida. Si la vida de la mascota está en riesgo, el cliente debe llevarla de inmediato a una clínica o a un servicio veterinario de urgencia.
 
 ## 9. Pago y custodia del dinero
 
@@ -141,7 +146,7 @@ En estos términos, "Walvo", "nosotros" y "la plataforma" se refieren a esa soci
 
 9.3. **Código de confirmación.** Al terminar el servicio, el cliente entrega su código de 4 dígitos al prestador, y este lo ingresa en la plataforma. Entregar el código significa que el servicio se realizó. El cliente no debe entregarlo si el servicio no se hizo. Después de 5 intentos fallidos, el código se bloquea y Walvo revisa el caso.
 
-9.4. **Si nadie acepta.** Si el prestador no acepta la solicitud dentro de 24 horas, o la rechaza, Walvo devuelve el pago completo al cliente, incluido el cargo de servicio.
+9.4. **Si nadie acepta.** Si el prestador no acepta la solicitud dentro del plazo de la sección 8.4, o la rechaza, Walvo devuelve el pago completo al cliente, incluido el cargo de servicio.
 
 ## 10. Cancelaciones, rechazos y derecho a retracto
 
@@ -245,6 +250,16 @@ Los motivos de reclamo de la Garantía Walvo son los que se indican a continuaci
 3. **Pérdida de bienes.** Uno o más bienes entregados al prestador para el traslado no llegaron a destino.
 4. **Daño al inmueble.** Durante la carga o la descarga se dañaron paredes, puertas, pisos, escaleras, ascensores u otras partes del inmueble de origen o de destino.
 5. **Incumplimiento de horario.** El prestador llegó con un retraso significativo o no cumplió el horario de retiro o de entrega acordado, sin una causa atribuible al cliente.
+
+**Veterinaria a domicilio**
+
+1. **Prestación incompleta.** No se realizó uno o más de los exámenes, procedimientos o tratamientos incluidos en la consulta contratada.
+2. **Retraso.** El prestador llegó con un retraso significativo respecto de la hora acordada, sin una causa atribuible al cliente.
+3. **Lesión o malestar causado por la atención.** La mascota sufrió una herida, una lesión o un malestar causado por la manipulación o por un procedimiento realizado durante la consulta, y no por la enfermedad o la condición que motivó la consulta.
+4. **Error en un medicamento o procedimiento.** Se administró o recetó un medicamento equivocado o en una dosis equivocada, o se realizó un procedimiento distinto del indicado.
+5. **Falta de documentos.** El prestador no entregó la receta, el informe de la consulta o el comprobante del servicio.
+
+La Garantía Walvo no cubre el resultado del tratamiento ni la evolución de la enfermedad de la mascota, que dependen de su estado de salud. Lo anterior no limita la responsabilidad profesional del médico veterinario según la ley.
 
 Si Walvo agrega una categoría nueva, incorporará sus motivos a esta lista antes de publicar servicios en ella.
 
@@ -452,6 +467,9 @@ Fuentes consultadas el 13 de diciembre de 2026: texto refundido de la Ley 19.496
 15. **Cargo de servicio y precio total.** Con el cargo de servicio (sección 7.5), el precio publicado de cada servicio ya no es todo lo que paga el cliente. La plataforma muestra el cargo y el total en la publicación y en la pantalla de pago, pero conviene que un abogado confirme que esto cumple el artículo 30 de la Ley 19.496 y las normas sobre información de precios, o si el total debería mostrarse también en los listados de servicios.
 16. **Programa Invita y gana.** Revisar si los bonos (sección 16.5) se consideran una promoción según el artículo 35 de la Ley 19.496, que exige informar sus bases, condiciones y plazo, y si las bases deben publicarse aparte. También revisar si descontar un bono ya abonado, cuando se detecta abuso (letra f), necesita un procedimiento con aviso y opción de responder, como el de la sección 15.3, y cómo tratar los bonos en la contabilidad y los impuestos de Walvo.
 
+17. **Veterinaria a domicilio.** Walvo pide el título de médico veterinario al postular, pero hoy no lo contrasta con un registro oficial. Conviene que un abogado revise qué debe verificar Walvo antes de aprobar a un veterinario, cómo se aplican las normas sobre venta y receta de medicamentos veterinarios a una consulta a domicilio y si el prestador debe tener un seguro de responsabilidad profesional.
+18. **Plazo de 15 minutos en urgencias.** El plazo de la sección 8.4 se cumple solo si la tarea que devuelve los pagos no aceptados corre cada pocos minutos. La migración la programa cada minuto con pg_cron cuando el proyecto lo permite. Si pg_cron no está activo, la devolución se hace cuando un administrador la ejecuta desde su panel, y el cliente puede esperar más que 15 minutos.
+
 ## Anexo C. Códigos internos de los motivos de garantía
 
 Esta tabla relaciona cada motivo de la sección 11.4 con el código que usa la plataforma. Es de uso interno y no forma parte de los términos que se publican.
@@ -498,3 +516,8 @@ Esta tabla relaciona cada motivo de la sección 11.4 con el código que usa la p
 | Fletes y mudanzas | 3 | `fletes_perdida` | Se perdió algo en el traslado |
 | Fletes y mudanzas | 4 | `fletes_inmueble` | Dañaron paredes, puertas, pisos o escaleras al cargar o descargar |
 | Fletes y mudanzas | 5 | `fletes_tiempo` | Llegaron con mucho retraso o no cumplieron el horario acordado |
+| Veterinaria a domicilio | 1 | `veterinaria_incompleto` | No se hizo todo lo que incluía la consulta |
+| Veterinaria a domicilio | 2 | `veterinaria_retraso` | Llegaron con mucho retraso a la hora acordada |
+| Veterinaria a domicilio | 3 | `veterinaria_salud` | Mi mascota quedó con una herida o malestar por la atención |
+| Veterinaria a domicilio | 4 | `veterinaria_medicamento` | Hubo un error en un medicamento, su dosis o un procedimiento |
+| Veterinaria a domicilio | 5 | `veterinaria_documentos` | No me entregaron la receta, el informe o el comprobante |

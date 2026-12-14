@@ -71,15 +71,16 @@ insert into comunas (id, nombre, region) values
   (13123, 'Providencia', 'Metropolitana de Santiago'),
   (13114, 'Las Condes', 'Metropolitana de Santiago');
 
-insert into categorias (nombre, slug, descripcion) values
-  ('Hogar y limpieza', 'aseo', 'Aseo por bloques, tapices, vidrios, sanitización'),
-  ('Mascotas', 'mascotas', 'Peluquería móvil, vacunas, microchip'),
-  ('Belleza y bienestar', 'belleza', 'Manicure, barbería, masajes'),
-  ('Automotriz', 'auto', 'Lavado móvil, aceite, batería'),
-  ('Eventos y clases', 'eventos', 'Coffee break, clases particulares'),
-  ('Reparaciones del hogar', 'reparaciones', 'Gasfitería, electricidad, cerrajería, pintura'),
-  ('Armado e instalación', 'armado', 'Muebles, cortinas, repisas, TV, aire acondicionado'),
-  ('Fletes y mudanzas', 'fletes', 'Traslados pequeños y mudanzas');
+insert into categorias (nombre, slug, descripcion, permite_urgencia) values
+  ('Hogar y limpieza', 'aseo', 'Aseo por bloques, tapices, vidrios, sanitización', false),
+  ('Mascotas', 'mascotas', 'Peluquería móvil, vacunas, microchip', false),
+  ('Belleza y bienestar', 'belleza', 'Manicure, barbería, masajes', false),
+  ('Automotriz', 'auto', 'Lavado móvil, aceite, batería', true),
+  ('Eventos y clases', 'eventos', 'Coffee break, clases particulares', false),
+  ('Reparaciones del hogar', 'reparaciones', 'Gasfitería, electricidad, cerrajería, pintura', true),
+  ('Armado e instalación', 'armado', 'Muebles, cortinas, repisas, TV, aire acondicionado', false),
+  ('Fletes y mudanzas', 'fletes', 'Traslados pequeños y mudanzas', false),
+  ('Veterinaria a domicilio', 'veterinaria', 'Consultas y urgencias veterinarias', true);
 
 insert into motivos_garantia (codigo, categoria_id, orden, texto) values
   ('aseo_incompleto', (select id from categorias where slug = 'aseo'), 1, 'No se hizo todo lo que incluía el servicio'),
@@ -121,7 +122,12 @@ insert into motivos_garantia (codigo, categoria_id, orden, texto) values
   ('fletes_danos', (select id from categorias where slug = 'fletes'), 2, 'Algo llegó roto, rayado o dañado'),
   ('fletes_perdida', (select id from categorias where slug = 'fletes'), 3, 'Se perdió algo en el traslado'),
   ('fletes_inmueble', (select id from categorias where slug = 'fletes'), 4, 'Dañaron paredes, puertas, pisos o escaleras al cargar o descargar'),
-  ('fletes_tiempo', (select id from categorias where slug = 'fletes'), 5, 'Llegaron con mucho retraso o no cumplieron el horario acordado')
+  ('fletes_tiempo', (select id from categorias where slug = 'fletes'), 5, 'Llegaron con mucho retraso o no cumplieron el horario acordado'),
+  ('veterinaria_incompleto', (select id from categorias where slug = 'veterinaria'), 1, 'No se hizo todo lo que incluía la consulta'),
+  ('veterinaria_retraso', (select id from categorias where slug = 'veterinaria'), 2, 'Llegaron con mucho retraso a la hora acordada'),
+  ('veterinaria_salud', (select id from categorias where slug = 'veterinaria'), 3, 'Mi mascota quedó con una herida o malestar por la atención'),
+  ('veterinaria_medicamento', (select id from categorias where slug = 'veterinaria'), 4, 'Hubo un error en un medicamento, su dosis o un procedimiento'),
+  ('veterinaria_documentos', (select id from categorias where slug = 'veterinaria'), 5, 'No me entregaron la receta, el informe o el comprobante')
 on conflict (codigo) do nothing;
 
 -- Prestadores verificados
@@ -208,72 +214,77 @@ select p, c from (values
   ('a364cffe-b651-4b1d-8732-5562ae01ed37'::uuid, (select id from categorias where slug = 'aseo')),
   ('b6c2cbb9-08ae-46fa-8696-41cbfeda733a'::uuid, (select id from categorias where slug = 'belleza')),
   ('2c7525e3-c7cf-425a-8b1b-6745fea3f1d6'::uuid, (select id from categorias where slug = 'mascotas')),
+  ('2c7525e3-c7cf-425a-8b1b-6745fea3f1d6'::uuid, (select id from categorias where slug = 'veterinaria')),
   ('24cbea47-3585-4ac7-8773-fa0387c3d247'::uuid, (select id from categorias where slug = 'eventos')),
   ('1283e5d5-c5c7-4a37-8b23-7835b06def0b'::uuid, (select id from categorias where slug = 'eventos'))
 ) as v (p, c);
 
 -- Catálogo
-insert into servicios (id, prestador_id, categoria_id, nombre, incluye, precio_clp, unidad, duracion_min) values
+insert into servicios (id, prestador_id, categoria_id, nombre, incluye, precio_clp, unidad, duracion_min, urgencia) values
   ('3e073ce7-6874-47cf-8851-e2ac99989e83', 'fec9c0d3-87e5-478c-820d-cd93d85de877', (select id from categorias where slug = 'aseo'), 'Aseo residencial, bloque de 4 horas', '1 técnico con insumos y equipos
 Cocina, baños y dormitorios
 Aspirado y trapeado de pisos
-Retiro de basura', 32000, 'bloque_horas', 240),
+Retiro de basura', 32000, 'bloque_horas', 240, false),
   ('3070d140-e187-448c-8631-1db288ad4fd3', 'fec9c0d3-87e5-478c-820d-cd93d85de877', (select id from categorias where slug = 'aseo'), 'Aseo residencial, bloque de 8 horas', '2 técnicos con insumos y equipos
 Limpieza profunda de cocina y baños
 Interior de muebles y ventanas
-Retiro de basura', 58000, 'bloque_horas', 480),
+Retiro de basura', 58000, 'bloque_horas', 480, false),
   ('5b0b9d0e-e399-4533-870a-a02b3af8e882', 'fec9c0d3-87e5-478c-820d-cd93d85de877', (select id from categorias where slug = 'aseo'), 'Lavado de sofá de 3 cuerpos', 'Aspirado previo
 Lavado con inyección y extracción
 Desmanchado
-Secado rápido', 35000, 'unidad', 120),
+Secado rápido', 35000, 'unidad', 120, false),
   ('7a37aa3b-6155-43dc-84fd-be954295e27f', 'a364cffe-b651-4b1d-8732-5562ae01ed37', (select id from categorias where slug = 'aseo'), 'Sanitización de casa hasta 100 m²', 'Nebulización de todos los ambientes
 Productos autorizados
-Certificado de aplicación', 45000, 'tamano', 120),
+Certificado de aplicación', 45000, 'tamano', 120, false),
   ('739e156b-ea43-404d-868e-d8e00f140361', 'fec9c0d3-87e5-478c-820d-cd93d85de877', (select id from categorias where slug = 'aseo'), 'Limpieza de vidrios (hasta 10 ventanas)', 'Vidrios por ambos lados
 Marcos y rieles
-Hasta segundo piso con acceso seguro', 25000, 'tamano', 120),
+Hasta segundo piso con acceso seguro', 25000, 'tamano', 120, false),
   ('b72e7c22-968e-470c-89fb-141f551efa72', '46abeb2a-7aad-469d-80e6-b952ef779752', (select id from categorias where slug = 'mascotas'), 'Peluquería canina, raza pequeña', 'Baño con shampoo hipoalergénico
 Corte de pelo y uñas
 Limpieza de oídos
-Perfume', 18000, 'tamano', 90),
+Perfume', 18000, 'tamano', 90, false),
   ('8e2094c7-234e-4446-8468-a58bd9ac2cf8', '46abeb2a-7aad-469d-80e6-b952ef779752', (select id from categorias where slug = 'mascotas'), 'Peluquería canina, raza mediana', 'Baño con shampoo hipoalergénico
 Corte de pelo y uñas
 Limpieza de oídos
-Perfume', 24000, 'tamano', 120),
+Perfume', 24000, 'tamano', 120, false),
   ('d73bb565-569c-4388-838b-720140efda8b', '2c7525e3-c7cf-425a-8b1b-6745fea3f1d6', (select id from categorias where slug = 'mascotas'), 'Vacuna antirrábica a domicilio', 'Revisión general
 Vacuna
-Certificado de vacunación', 15000, 'unidad', 30),
+Certificado de vacunación', 15000, 'unidad', 30, false),
   ('fd8e20d1-b90b-43d5-874e-b89032b49a21', '2c7525e3-c7cf-425a-8b1b-6745fea3f1d6', (select id from categorias where slug = 'mascotas'), 'Microchip con registro', 'Implantación del microchip
 Inscripción en el registro nacional
-Certificado', 20000, 'unidad', 30),
+Certificado', 20000, 'unidad', 30, false),
   ('a466e0a4-990a-4828-8547-66a1213c9077', 'b6c2cbb9-08ae-46fa-8696-41cbfeda733a', (select id from categorias where slug = 'belleza'), 'Manicure permanente', 'Limado y cutículas
 Esmaltado permanente
-Materiales esterilizados', 15000, 'servicio', 60),
+Materiales esterilizados', 15000, 'servicio', 60, false),
   ('5e07317b-28df-4a5b-83c9-def75bd488ad', 'b6c2cbb9-08ae-46fa-8696-41cbfeda733a', (select id from categorias where slug = 'belleza'), 'Masaje de relajación de 60 minutos', 'Camilla portátil
 Aceites esenciales
-Música ambiente', 30000, 'servicio', 60),
+Música ambiente', 30000, 'servicio', 60, false),
   ('6a9e9d19-6f6f-4b0f-8717-d37f7a7f6d2a', '9b1df5f1-a09d-431e-81cb-f6fe817849c6', (select id from categorias where slug = 'belleza'), 'Corte de pelo y barba a domicilio', 'Lavado
 Corte a máquina y tijera
-Perfilado de barba', 14000, 'persona', 45),
+Perfilado de barba', 14000, 'persona', 45, false),
   ('a12e7f7e-e462-4a37-816f-52d94dba6b39', 'd553555b-1188-4c7c-884e-8bd26c24d06b', (select id from categorias where slug = 'auto'), 'Lavado completo de auto sedán', 'Lavado exterior a mano
 Aspirado interior
 Limpieza de vidrios y tablero
-Brillo de neumáticos', 22000, 'tamano', 90),
+Brillo de neumáticos', 22000, 'tamano', 90, false),
   ('bafca5f5-c0be-445b-8819-b4677a42d2af', 'd553555b-1188-4c7c-884e-8bd26c24d06b', (select id from categorias where slug = 'auto'), 'Lavado completo de SUV o camioneta', 'Lavado exterior a mano
 Aspirado interior
 Limpieza de vidrios y tablero
-Brillo de neumáticos', 28000, 'tamano', 120),
+Brillo de neumáticos', 28000, 'tamano', 120, false),
   ('29a8f5f7-e44a-4cc3-8b81-146d8f2ab36b', 'd553555b-1188-4c7c-884e-8bd26c24d06b', (select id from categorias where slug = 'auto'), 'Cambio de aceite y filtro (paquete cerrado)', 'Aceite sintético 5W-30
 Filtro de aceite
 Revisión de niveles
-Retiro del aceite usado', 49000, 'servicio', 60),
+Retiro del aceite usado', 49000, 'servicio', 60, false),
   ('7d174d64-bf0e-4385-8c3c-0fae01878abb', '24cbea47-3585-4ac7-8773-fa0387c3d247', (select id from categorias where slug = 'eventos'), 'Coffee break para 20 personas', 'Café, té y jugos
 Selección dulce y salada
 Montaje y retiro
-Vajilla', 90000, 'servicio', 60),
+Vajilla', 90000, 'servicio', 60, false),
   ('cd788282-cc36-44d9-8cd3-2e8471b22912', '1283e5d5-c5c7-4a37-8b23-7835b06def0b', (select id from categorias where slug = 'eventos'), 'Clase particular de matemáticas', 'Clase presencial
 Guía de ejercicios
-Resumen por correo', 15000, 'clase', 60);
+Resumen por correo', 15000, 'clase', 60, false),
+  ('34834f0b-a5bd-4fe7-8f1f-6ff953027a91', '2c7525e3-c7cf-425a-8b1b-6745fea3f1d6', (select id from categorias where slug = 'veterinaria'), 'Consulta veterinaria de urgencia a domicilio', 'Examen clínico completo
+Primeros auxilios y tratamiento inicial
+Receta e informe por escrito
+Derivación a clínica si hace falta', 35000, 'servicio', 60, true);
 
 -- Solicitudes. El historial se carga tal cual, así que el trigger que lo escribe se pausa mientras tanto.
 alter table solicitudes disable trigger solicitudes_evento;
@@ -537,7 +548,8 @@ from (values
   ('bafca5f5-c0be-445b-8819-b4677a42d2af'::uuid, array[1, 2, 3, 4, 5, 6], '[["08:00","13:00"],["15:00","19:00"]]'::jsonb),
   ('29a8f5f7-e44a-4cc3-8b81-146d8f2ab36b'::uuid, array[1, 2, 3, 4, 5], '[["09:00","13:00"]]'::jsonb),
   ('7d174d64-bf0e-4385-8c3c-0fae01878abb'::uuid, array[4, 5, 6], '[["08:00","12:00"],["15:00","19:00"]]'::jsonb),
-  ('cd788282-cc36-44d9-8cd3-2e8471b22912'::uuid, array[1, 2, 3, 4, 5], '[["16:00","21:00"]]'::jsonb)
+  ('cd788282-cc36-44d9-8cd3-2e8471b22912'::uuid, array[1, 2, 3, 4, 5], '[["16:00","21:00"]]'::jsonb),
+  ('34834f0b-a5bd-4fe7-8f1f-6ff953027a91'::uuid, array[1, 2, 3, 4, 5, 6, 7], '[["08:00","22:00"]]'::jsonb)
 ) as v (servicio, dias, rangos)
 join servicios sv on sv.id = v.servicio
 cross join generate_series(0, 27) as g (n)
