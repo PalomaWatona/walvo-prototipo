@@ -134,7 +134,7 @@ En estos términos, "Walvo", "nosotros" y "la plataforma" se refieren a esa soci
 
 8.3. Nadie puede contratar sus propios servicios.
 
-8.4. La solicitud queda hecha cuando el pago se aprueba. Desde ese momento el prestador tiene **24 horas** para aceptarla o rechazarla. Si es un servicio de urgencia y la hora de inicio es dentro de las 2 horas siguientes al pago, el plazo es de **15 minutos**.
+8.4. La solicitud queda hecha cuando el pago se aprueba. Desde ese momento el prestador tiene **24 horas** para aceptarla o rechazarla. Si es un servicio de urgencia y la hora de inicio es dentro de las 2 horas siguientes al pago, el plazo es de **15 minutos**. En todos los casos el plazo termina **30 minutos antes de la hora de inicio** del servicio, si eso ocurre primero, pero nunca dura menos de 15 minutos. La plataforma le muestra al cliente y al prestador la hora exacta en que termina el plazo.
 
 8.5. **Urgencias veterinarias.** Walvo no es un servicio de emergencias. Una consulta veterinaria a domicilio, aunque sea de urgencia, depende de que un prestador la acepte y llegue a la hora elegida. Si la vida de la mascota está en riesgo, el cliente debe llevarla de inmediato a una clínica o a un servicio veterinario de urgencia.
 
@@ -468,7 +468,7 @@ Fuentes consultadas el 13 de diciembre de 2026: texto refundido de la Ley 19.496
 16. **Programa Invita y gana.** Revisar si los bonos (sección 16.5) se consideran una promoción según el artículo 35 de la Ley 19.496, que exige informar sus bases, condiciones y plazo, y si las bases deben publicarse aparte. También revisar si descontar un bono ya abonado, cuando se detecta abuso (letra f), necesita un procedimiento con aviso y opción de responder, como el de la sección 15.3, y cómo tratar los bonos en la contabilidad y los impuestos de Walvo.
 
 17. **Veterinaria a domicilio.** Walvo pide el título de médico veterinario al postular, pero hoy no lo contrasta con un registro oficial. Conviene que un abogado revise qué debe verificar Walvo antes de aprobar a un veterinario, cómo se aplican las normas sobre venta y receta de medicamentos veterinarios a una consulta a domicilio y si el prestador debe tener un seguro de responsabilidad profesional.
-18. **Plazo de 15 minutos en urgencias.** El plazo de la sección 8.4 se cumple solo si la tarea que devuelve los pagos no aceptados corre cada pocos minutos. La migración la programa cada minuto con pg_cron cuando el proyecto lo permite. Si pg_cron no está activo, la devolución se hace cuando un administrador la ejecuta desde su panel, y el cliente puede esperar más que 15 minutos.
+18. **Plazo de 15 minutos en urgencias.** El plazo de la sección 8.4 se cumple solo si la tarea que devuelve los pagos no aceptados corre cada pocos minutos. Desde el 14 de diciembre de 2026 corre cada minuto con pg_cron. Si pg_cron se desactiva, la devolución se hace cuando un administrador la ejecuta desde su panel, y el cliente puede esperar más que 15 minutos.
 
 ## Anexo C. Códigos internos de los motivos de garantía
 
