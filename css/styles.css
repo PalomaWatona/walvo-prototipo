@@ -137,6 +137,13 @@ p { margin: 0 0 1em; }
 .nav a.active { color: var(--tinta); background: var(--amarillo); }
 [data-theme="dark"] .nav a.active { color: #1A1400; }
 .topbar-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* En el celular el menú baja a su propia fila y sus opciones se reparten en varias líneas: así se ven todas sin deslizar de lado. */
+@media (max-width: 600px) {
+  .topbar-inner { gap: 8px 12px; }
+  .topbar-tools { margin-left: auto; }
+  .nav { order: 3; flex: 1 0 100%; flex-wrap: wrap; overflow: visible; gap: 4px; }
+  .nav a { padding: 6px 12px; font-size: .9rem; }
+}
 .role-switch { display: flex; align-items: center; gap: 8px; font-size: .85rem; color: var(--tinta-2); }
 .role-switch select { width: auto; padding: 6px 12px; min-height: 38px; border-radius: 999px; font-weight: 600; }
 .icon-btn {

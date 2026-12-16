@@ -772,10 +772,10 @@ function vistaReserva(id) {
 
 /* ---------- profesionales: página informativa, postulación y estado ---------- */
 const REQUISITOS = `<ul class="list-plain">
-  <li>${ico('check')} Cédula de identidad por ambos lados y una selfie para comparar.</li>
-  <li>${ico('check')} Certificado de antecedentes vigente.</li>
-  <li>${ico('check')} Si eres empresa: RUT e inicio de actividades.</li>
-  <li>${ico('check')} Un administrador de Walvo revisa todo antes de que puedas publicar servicios.</li></ul>`;
+  <li>Cédula de identidad por ambos lados y una selfie para comparar.</li>
+  <li>Certificado de antecedentes vigente.</li>
+  <li>Si eres empresa: RUT e inicio de actividades.</li>
+  <li>Un administrador de Walvo revisa todo antes de que puedas publicar servicios.</li></ul>`;
 
 // Formulario público para postular como prestador. No crea una cuenta: la postulación queda pendiente y le llega un
 // aviso al administrador. Recién cuando la aprueba se crea la cuenta del prestador, que entra eligiendo
@@ -855,7 +855,7 @@ function vistaPostulacion() {
   const tipos = [...(p.tipo === 'empresa' ? ['cedula', 'selfie', 'antecedentes', 'empresa'] : ['cedula', 'selfie', 'antecedentes']),
     ...(p.categorias.includes('veterinaria') ? ['titulo'] : [])];
   const docs = tipos.map(t => SESION.documentos.includes(t)
-    ? `<li>${ico('check')} ${etiquetas[t]}: enviado</li>`
+    ? `<li>${etiquetas[t]}: enviado</li>`
     : `<li><form data-form="subir-doc" class="chat-form" style="align-items:center"><input type="hidden" name="tipo" value="${t}">
         <span style="min-width:12ch">${etiquetas[t]}</span><input type="file" name="archivo" required accept="image/*,.pdf" aria-label="${etiquetas[t]}">
         <button class="btn sm">Subir</button></form></li>`).join('');
