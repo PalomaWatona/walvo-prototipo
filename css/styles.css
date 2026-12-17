@@ -586,3 +586,17 @@ fieldset.motivos .check input { margin-top: 2px; flex-shrink: 0; }
 
 /* Servicio elegido para editar en «Mis servicios» del prestador */
 .svc.elegido { border-color: var(--cobalto); box-shadow: 0 0 0 2px var(--cobalto); }
+
+/* ---------- cotizar con fotos ---------- */
+.fotos-cot { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin: 14px 0; }
+.fotos-cot.chicas { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); margin: 0 0 12px; }
+.fotos-cot:empty { display: none; }
+.fotos-cot img, .fotos-cot .foto-falta { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--r-sm); border: 1px solid var(--linea); display: block; background: var(--papel-2); }
+.fotos-cot .foto-falta { display: grid; place-items: center; color: var(--tinta-2); }
+.fotos-cot p { grid-column: 1 / -1; margin: 0; }
+.cot-card { display: block; color: inherit; text-decoration: none; }
+.cot-card:hover { border-color: var(--cobalto); }
+.cot-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 6px 0 10px; }
+.cot-card .meta, .cot-prestador .meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--tinta-2); }
+.oferta-pie { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--linea); }
+.oferta-form { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--linea); }

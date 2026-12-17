@@ -242,8 +242,9 @@ const Local = {
     recalcularLocal();
     armarCalendarioLocal();
     armarBilleteraLocal();
+    armarCotizacionesLocal();   // js/cotizar.js
   },
-  async recargar() { recalcularLocal(); armarCalendarioLocal(); armarBilleteraLocal(); guardar(); },
+  async recargar() { recalcularLocal(); armarCalendarioLocal(); armarBilleteraLocal(); armarCotizacionesLocal(); guardar(); },
   async reiniciar() {
     const rol = S.rol; S = estadoInicialLocal(); S.rol = rol;
     for (const r of S.reservas) r.numero = r.id;
@@ -296,8 +297,11 @@ const Local = {
     armarCatalogoLocal();
   },
 
-  async contratar({ servicioId, comuna, direccion, fecha, hora, nota, metodo, latitud, longitud }) {
+  async contratar({ servicioId, comuna, direccion, fecha, hora, nota, metodo, latitud, longitud, oferta }) {
     const s = SERVICIOS.find(x => x.id === servicioId);
+    // Con una oferta de cotizar con fotos (js/cotizar.js), el precio es el ofrecido.
+    const deOferta = oferta ? ofertaParaContratarLocal(oferta, servicioId, comuna) : null;
+    const precio = deOferta ? deOferta.oferta.precio : s.precio;
     // Igual que contratar() en la base: el punto del mapa es opcional, pero si viene tiene que estar en Chile.
     const conPunto = latitud !== undefined && latitud !== null && latitud !== '';
     if (conPunto && !REGLAS.coordenadasValidas(latitud, longitud)) throw new Error('El punto marcado en el mapa no está en Chile');
@@ -306,12 +310,13 @@ const Local = {
     if (!opcion.libre) throw new Error('Esa hora ya está tomada. Elige otra del calendario');
     // Igual que contratar() en la base: los servicios se pagan solo con el saldo en Walvo.
     if ((metodo || REGLAS.PAGO_CON_SALDO) !== REGLAS.PAGO_CON_SALDO) throw new Error(REGLAS.ERROR_SOLO_SALDO);
-    const cargo = CONFIG.cargoServicio, total = REGLAS.totalAPagar(s.precio, cargo);
+    const cargo = CONFIG.cargoServicio, total = REGLAS.totalAPagar(precio, cargo);
     if (!REGLAS.saldoAlcanza(saldoLocal(SESION.usuario.id), total)) throw new Error(REGLAS.errorSaldo(saldoLocal(SESION.usuario.id), total));
     const id = 'R-' + (S.seq++);
     const r = {
       id, numero: id, clienteId: SESION.usuario.id, clienteNombre: SESION.usuario.nombre, servicioId, prestadorId: s.prestadorId,
-      tecnico: null, comuna, direccion, fecha, hora, nota, monto: s.precio,
+      tecnico: null, comuna, direccion, fecha, hora,
+      nota: deOferta ? [nota, `Precio de la cotización C-${deOferta.cotizacion.numero}.`].filter(Boolean).join(' ') : nota, monto: precio,
       lat: conPunto ? REGLAS.redondearCoordenada(latitud) : null, lng: conPunto ? REGLAS.redondearCoordenada(longitud) : null, cargoServicio: cargo, metodo: REGLAS.PAGO_CON_SALDO, estado: 'Pagado',
       codigo: String(Math.floor(1000 + Math.random() * 9000)), calificado: false, historial: [], mensajes: [],
       aceptaAntesDe: new Date(REGLAS.aceptaAntesDe(Date.now(), `${fecha}T${hora}:00-03:00`, s.urgencia)).toISOString(),
@@ -319,9 +324,10 @@ const Local = {
     moverSaldoLocal(r.clienteId, 'pago_servicio', -total, { solicitudId: id,
       nota: cargo ? `Pago del pedido ${id}: ${s.nombre} (incluye ${clp.format(cargo)} de cargo de servicio)` : `Pago del pedido ${id}: ${s.nombre}` });
     setEstado(r, 'Pagado', cargo
-      ? `Pago de ${clp.format(s.precio)} guardado en custodia y cargo de servicio de ${clp.format(cargo)}, descontados del saldo en Walvo.`
-      : `Pago de ${clp.format(s.precio)} guardado en custodia, descontado del saldo en Walvo.`);
+      ? `Pago de ${clp.format(precio)} guardado en custodia y cargo de servicio de ${clp.format(cargo)}, descontados del saldo en Walvo.`
+      : `Pago de ${clp.format(precio)} guardado en custodia, descontado del saldo en Walvo.`);
     S.reservas.push(r);
+    if (deOferta) marcarOfertaContratadaLocal(deOferta, id);
     return id;
   },
   async aceptar(r, tecnico) { r.tecnico = tecnico; setEstado(r, 'Aceptado', `Técnico asignado: ${tecnico}.`); },
@@ -572,6 +578,7 @@ const Nube = {
     S.reservas = []; S.postulaciones = [];
     Object.assign(BILLETERA, { saldo: 0 }); reemplazar(BILLETERA.movimientos, []); reemplazar(BILLETERA.recargas, []);
     reemplazar(RECARGAS_POR_REVISAR, []);
+    await this.cargarCotizaciones();   // js/cotizar.js
     if (!SESION.usuario) return;
 
     const [sols, nombres, equipo, docs] = await Promise.all([
@@ -738,11 +745,12 @@ const Nube = {
     };
   },
 
-  async contratar({ servicioId, comuna, direccion, fecha, hora, nota, metodo, latitud, longitud }) {
+  async contratar({ servicioId, comuna, direccion, fecha, hora, nota, metodo, latitud, longitud, oferta }) {
     const args = { p_servicio: servicioId, p_comuna: COMUNA_ID[comuna], p_direccion: direccion, p_fecha: fecha,
       p_hora: hora, p_indicaciones: nota || null, p_medio: metodo || REGLAS.PAGO_CON_SALDO };
     // El punto del mapa va solo si es válido: así la llamada también sirve con la versión anterior de contratar().
     if (REGLAS.coordenadasValidas(latitud, longitud)) Object.assign(args, { p_latitud: Number(latitud), p_longitud: Number(longitud) });
+    if (oferta) args.p_oferta = oferta;   // oferta elegida en cotizar con fotos: la base cobra el precio ofrecido
     return this.rpc('contratar', args);
   },
   aceptar(r, tecnicoId) { return this.rpc('aceptar_solicitud', { p_id: r.id, p_tecnico: tecnicoId || null }); },

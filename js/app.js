@@ -76,6 +76,7 @@ const ICO = {
   chat: '<path d="M4.5 5.5h15v10h-9l-4.5 3.5v-3.5h-1.5z"/>',
   back: '<path d="M14.5 6l-6 6 6 6"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  camara: '<path d="M4 8h3.5l1.5-2.5h6L16.5 8H20v11H4z"/><circle cx="12" cy="13.2" r="3.4"/>',
   saldo: '<rect x="3.5" y="6.5" width="17" height="12.5" rx="2"/><path d="M3.5 10.5h17"/><path d="M15 15h2.5"/><path d="M6.5 6.5l8-3 1.5 3"/>',
 };
 const ico = (n, cls = '') => `<svg class="ico ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICO[n]}</svg>`;
@@ -141,7 +142,7 @@ function etapaPrestador() {
   return 'sin-perfil';
 }
 const TABS_PRESTADOR = {
-  aprobado: [['solicitudes', 'Solicitudes'], ['cobros', 'Cobros'], ['equipo', 'Equipo'], ['servicios', 'Mis servicios'], ['ubicacion', 'Punto de partida']],
+  aprobado: [['solicitudes', 'Solicitudes'], ['cotizaciones', 'Cotizaciones'], ['cobros', 'Cobros'], ['equipo', 'Equipo'], ['servicios', 'Mis servicios'], ['ubicacion', 'Punto de partida']],
   tecnico: [['solicitudes', 'Mis trabajos']],
   otro: [['postulacion', 'Mi postulación']],
 };
@@ -150,7 +151,7 @@ function navDe(rol) {
   if (rol === 'prestador') return tabsPrestador().map(([t, n]) => ['#/panel/' + t, n]);
   if (rol === 'admin') return [['#/admin/resumen', 'Resumen'], ['#/admin/verificaciones', 'Verificaciones'], ['#/admin/disputas', 'Disputas'],
     ['#/admin/recargas', 'Recargas'], ['#/admin/chat', 'Chat marcado']];
-  const base = [['#/', 'Inicio'], ['#/servicios', 'Servicios']];
+  const base = [['#/', 'Inicio'], ['#/servicios', 'Servicios'], ['#/cotizar', 'Cotizar con fotos']];
   return enNube() && !SESION.usuario ? [...base, ['#/ofrecer', 'Para profesionales']] : [...base, ['#/mis-servicios', 'Mis servicios'], ['#/saldo', 'Mi saldo']];
 }
 const inicioRol = rol => rol === 'admin' ? '#/admin/resumen' : rol === 'prestador' ? '#/panel/' + tabsPrestador()[0][0] : '#/';
@@ -224,6 +225,11 @@ function vistaInicio() {
   <section class="section">
     <div class="section-head"><h2>Elige una categoría</h2><a href="#/servicios">Ver todos los servicios</a></div>
     <div class="cats">${CATEGORIAS.map(c => `<a class="cat" ${tinte(c.id)} href="#/servicios?cat=${c.id}"><span class="cat-ico">${ico(c.id)}</span><strong>${c.nombre}</strong><span class="muted">${c.desc}</span></a>`).join('')}</div>
+  </section>
+
+  <section class="section cta-band">
+    <div><h2>¿No sabes cuánto cuesta?</h2><p>Sube fotos de lo que necesitas y los prestadores verificados de tu comuna te mandan su precio. Eliges una oferta y la agendas con el pago protegido de siempre.</p></div>
+    <a class="btn accent" href="#/cotizar">${ico('camara')} Cotizar con fotos</a>
   </section>
 
   <section class="section">
@@ -383,10 +389,13 @@ function panelUbicacion() {
   </form>`;
 }
 
-function vistaServicio(id) {
+function vistaServicio(id, q = {}) {
   const s = buscarServicio(id);
   if (!s) return vacio('search', 'Este servicio ya no está disponible.', '<a class="btn" href="#/servicios">Ver servicios</a>');
   const p = prestador(s.prestadorId), c = categoria(s.cat);
+  // Viene de elegir una oferta en cotizar con fotos: se agenda este servicio con el precio ofrecido.
+  const oferta = q.oferta ? ofertaElegible(q.oferta, s.id) : null;
+  const precio = oferta ? oferta.precio : s.precio;
   const otros = catalogo().filter(x => x.prestadorId === p.id && x.id !== s.id);
   const formulario = enNube() && SESION.prestadorId && p.id === SESION.prestadorId
     ? `<div class="note">Este servicio es tuyo, así que no lo puedes contratar.</div>`
@@ -395,7 +404,8 @@ function vistaServicio(id) {
     : enNube() && !SESION.usuario
       ? `<p class="muted small">Para contratar necesitas una cuenta de Walvo.</p><button class="btn primary block" data-action="entrar">Entrar o crear cuenta</button>`
       : `<form data-form="contratar" data-id="${s.id}">
-        <label class="field"><span>Comuna</span><select name="comuna" required>${p.comunas.map(x => `<option>${x}</option>`).join('')}</select></label>
+        ${oferta ? `<input type="hidden" name="oferta" value="${esc(oferta.id)}">` : ''}
+        <label class="field"><span>Comuna</span><select name="comuna" required>${(oferta ? [oferta.cot.comuna] : p.comunas).map(x => `<option>${x}</option>`).join('')}</select></label>
         <label class="field"><span>Dirección</span><input name="direccion" required placeholder="Calle, número y depto." autocomplete="street-address"></label>
         ${campoMapa('elegir', 'direccion', 'comuna')}
         <div class="field"><span class="field-label">Día y hora</span>${selectorFecha(s.id)}</div>
@@ -435,9 +445,10 @@ function vistaServicio(id) {
     </div>
     <aside class="ticket sticky">
       <div class="ticket-top">
-        <span class="muted small">Precio fijo, ${esc(unidadTexto(s))}</span>
-        <div class="price-big" style="margin:6px 0 ${CONFIG.cargoServicio ? 4 : 20}px">${fmt(s.precio)}</div>
-        ${CONFIG.cargoServicio ? `<p class="muted small" style="margin:0 0 20px">Más ${fmt(CONFIG.cargoServicio)} de cargo de servicio de Walvo al pagar. Total: ${fmt(REGLAS.totalAPagar(s.precio, CONFIG.cargoServicio))}.</p>` : ''}
+        ${q.oferta && !oferta ? `<div class="note warn small" style="margin-bottom:12px">Esa oferta ya no está disponible. Puedes contratar este servicio a su precio de lista o volver a <a href="#/cotizar">tus cotizaciones</a>.</div>` : ''}
+        <span class="muted small">${oferta ? `Precio de tu cotización ${numeroCotizacion(oferta.cot.numero)}${oferta.precio !== s.precio ? ` (precio de lista ${fmt(s.precio)})` : ''}` : `Precio fijo, ${esc(unidadTexto(s))}`}</span>
+        <div class="price-big" style="margin:6px 0 ${CONFIG.cargoServicio ? 4 : 20}px">${fmt(precio)}</div>
+        ${CONFIG.cargoServicio ? `<p class="muted small" style="margin:0 0 20px">Más ${fmt(CONFIG.cargoServicio)} de cargo de servicio de Walvo al pagar. Total: ${fmt(REGLAS.totalAPagar(precio, CONFIG.cargoServicio))}.</p>` : ''}
         ${formulario}
       </div>
       <div class="ticket-cut"></div>
@@ -952,6 +963,8 @@ function vistaPanel(tab) {
     <button class="btn" style="margin-top:18px" data-action="aviso" data-texto="En la versión final el técnico recibe una invitación por correo y verifica su identidad.">Invitar técnico</button>`;
   } else if (tab === 'ubicacion') {
     cuerpo = panelUbicacion();
+  } else if (tab === 'cotizaciones') {
+    cuerpo = panelCotizaciones(p);   // js/cotizar.js
   } else {
     cuerpo = panelServicios(p);
   }
@@ -1143,7 +1156,7 @@ function render() {
 
   // Cada rol ve sus pantallas; las fichas públicas y el detalle de un pedido son compartidos (el detalle revisa quién lo pide).
   // Un profesional sin aprobar solo ve su postulación.
-  const deCliente = [undefined, 'servicios', 'mis-servicios', 'saldo', 'ofrecer'];
+  const deCliente = [undefined, 'servicios', 'mis-servicios', 'saldo', 'ofrecer', 'cotizar', 'cotizacion'];
   // Quien entró como prestador no contrata: el catálogo y la postulación son para quien entra como cliente.
   if (enNube() && PORTAL === 'prestador' && (deCliente.includes(zona) || zona === 'servicio')) { location.replace(inicioRol(S.rol)); return; }
   const permitida = zona === 'panel' ? S.rol === 'prestador' && tabsPrestador().some(([t]) => t === partes[1])
@@ -1156,7 +1169,9 @@ function render() {
   switch (zona) {
     case undefined: html = vistaInicio(); break;
     case 'servicios': html = vistaServicios(q); break;
-    case 'servicio': html = vistaServicio(partes[1]); break;
+    case 'servicio': html = vistaServicio(partes[1], q); break;
+    case 'cotizar': html = vistaCotizar(); break;               // js/cotizar.js
+    case 'cotizacion': html = vistaCotizacion(partes[1]); break;
     case 'prestador': html = vistaPrestador(partes[1]); break;
     case 'mis-servicios': html = vistaMisServicios(); break;
     case 'saldo': html = vistaSaldo(q); break;
@@ -1180,14 +1195,16 @@ function render() {
 /* ---------- pago (modal) ---------- */
 function abrirPago(datos) {
   const s = servicio(datos.servicioId), p = prestador(s.prestadorId);
-  const cargo = CONFIG.cargoServicio, total = REGLAS.totalAPagar(s.precio, cargo);
+  const oferta = datos.oferta ? ofertaElegible(datos.oferta, s.id) : null;   // cotizar con fotos
+  const precio = oferta ? oferta.precio : s.precio;
+  const cargo = CONFIG.cargoServicio, total = REGLAS.totalAPagar(precio, cargo);
   const alcanza = REGLAS.saldoAlcanza(BILLETERA.saldo, total);
   const m = $('#modal');
   m.innerHTML = `<form class="modal-body" data-form="pagar" method="dialog">
     <div class="modal-head"><h2 style="margin:0">Pagar servicio</h2><button type="button" class="icon-btn" data-action="cerrar-modal" aria-label="Cerrar">${ico('x')}</button></div>
     <dl class="kv" style="margin-bottom:18px"><dt>Servicio</dt><dd>${esc(s.nombre)}</dd><dt>Prestador</dt><dd>${esc(p.nombre)}</dd>
       <dt>Cuándo</dt><dd>${fFecha(datos.fecha)} a las ${datos.hora}</dd><dt>Dónde</dt><dd>${esc(datos.direccion)}, ${esc(datos.comuna)}${REGLAS.coordenadasValidas(datos.latitud, datos.longitud) ? '<br><span class="muted small">Marcado en el mapa</span>' : ''}</dd></dl>
-    ${cargo ? `<div style="margin-bottom:14px"><div class="ticket-row"><span>Precio del servicio</span><span class="num">${fmt(s.precio)}</span></div>
+    ${cargo ? `<div style="margin-bottom:14px"><div class="ticket-row"><span>${oferta ? `Precio de tu cotización ${numeroCotizacion(oferta.cot.numero)}` : 'Precio del servicio'}</span><span class="num">${fmt(precio)}</span></div>
       <div class="ticket-row"><span>Cargo de servicio Walvo</span><span class="num">${fmt(cargo)}</span></div>
       <div class="ticket-row total"><span>Total a pagar</span><strong>${fmt(total)}</strong></div>
       <p class="muted small" style="margin:6px 0 0">El cargo de servicio es de Walvo y no se descuenta al prestador. Se devuelve junto con el precio si el pedido se rechaza, vence o se cancela a tiempo.</p></div>` : ''}
@@ -1429,6 +1446,7 @@ const ACCIONES = {
 for (const a of ['sim-aceptar', 'sim-vencer', 'sim-iniciar', 'sim-codigo', 'sim-fin']) {
   ACCIONES[a] = async (el, r) => { toast(await Datos.simular(a, r)); };
 }
+Object.assign(ACCIONES, ACCIONES_COTIZAR);   // js/cotizar.js
 
 const FORMULARIOS = {
   buscar(f, d) { ir('#/servicios?' + new URLSearchParams(Object.entries(d).filter(([, v]) => v)).toString()); return NADA; },
@@ -1551,6 +1569,7 @@ const FORMULARIOS = {
     ir(inicioRol(S.rol));
   },
 };
+Object.assign(FORMULARIOS, FORMULARIOS_COTIZAR);   // js/cotizar.js
 
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-action]');

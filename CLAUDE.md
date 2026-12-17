@@ -14,6 +14,17 @@ Este archivo es para que Claude (Claude Code o Claude Desktop) entienda el proye
 
 Marketplace chileno de servicios a domicilio con precio fijo, prestadores verificados y pago con custodia. Hay tres roles: cliente, prestador (independiente o empresa con técnicos) y administrador. Es HTML, CSS y JavaScript sin compilación; con `js/config.js` usa Supabase (Auth, RLS, Storage, Edge Functions, pg_cron) y sin él funciona con datos de ejemplo en el navegador.
 
+## Cotizar con fotos
+
+Se construyó en la rama `claude/project-thread-2l5c49`; está en producción solo si su PR ya se fusionó a `main`. Al fusionar se puede sumar como un punto más de «Lo construido, por PR».
+
+- **Qué hace:** el cliente sube de 1 a 5 fotos y describe lo que necesita (categoría y comuna). Los prestadores aprobados con un servicio activo de esa categoría en esa comuna responden con precio, nota y el servicio con que se agenda. El cliente elige una oferta y la agenda con el calendario y el pago con saldo de siempre, al precio ofrecido.
+- **Archivos:** `js/cotizar.js` (datos, pantallas `#/cotizar` y `#/cotizacion/:id`, pestaña «Cotizaciones» del prestador; se carga antes de `app.js`), migración `20261217050000_cotizar_con_fotos.sql`, pruebas `tests/sql/cotizaciones.sql` y `COTIZACION` en `js/reglas.js`.
+- **Base:** tablas `cotizaciones`, `cotizacion_fotos` y `cotizacion_ofertas` sin escritura directa; funciones `pedir_cotizacion`, `cerrar_cotizacion`, `cotizaciones_para_prestador` (sin datos del cliente), `ofertar_cotizacion` y `retirar_oferta`; `solicitudes.oferta_id`; `contratar()` con `p_oferta` al final (se borró la versión de 9 parámetros). Si la solicitud se rechaza, vence o se cancela, un trigger reabre la cotización.
+- **Fotos:** bucket privado `cotizaciones` (5 MB, JPG, PNG o WebP), ruta `<id de la cotización>/<n>.jpg` sin el id del cliente, dueño por `storage.objects.owner_id`. El navegador las achica a 1600 px y las guarda como JPG, lo que quita los datos de ubicación.
+- **Decisiones:** la cotización recibe ofertas 7 días; hasta 5 abiertas por cliente, 10 por día y 60 fotos por persona al día; precio de $1.000 a $10.000.000; nota de hasta 500 caracteres; descripción y nota sin datos de contacto. Comisión, retención, cargo de servicio y garantía no cambian.
+- **Pendiente:** no hay aviso por correo al prestador cuando llega una cotización (la ve al abrir su panel). Las fotos de una cotización que no se llegó a enviar quedan en el bucket sin uso. La subida real a Storage solo se pudo probar con el Storage simulado de `tests/sql`; conviene probar una cotización de punta a punta en la app después de fusionar.
+
 ## Estructura del repositorio
 
 ```

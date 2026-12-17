@@ -318,6 +318,46 @@ const REGLAS = (() => {
     return null;
   }
 
+  // Cotizar con fotos: el cliente sube fotos y cuenta qué necesita; los prestadores de la categoría y la comuna
+  // responden con un precio. Debe calzar con supabase/migrations/20261217050000_cotizar_con_fotos.sql.
+  const COTIZACION = {
+    fotosMax: 5,                    // fotos por cotización
+    fotoBytesMax: 5 * 1024 * 1024,  // tamaño máximo de cada foto en el bucket
+    fotoLadoMax: 1600,              // la app achica cada foto a este lado mayor (px) y la guarda como JPG
+    diasVigencia: 7,                // días que recibe ofertas
+    descripcion: { min: 10, max: 1000 },
+    precio: { min: 1000, max: 10000000 },
+    notaMax: 500,
+    abiertasMax: 5,                 // abiertas a la vez por cliente
+    porDiaMax: 10,                  // pedidas por cliente en 24 horas
+    diasFechaDeseada: 180,
+  };
+  // Revisa lo que el cliente llenó antes de subir nada. Devuelve el primer problema o null.
+  function faltaEnCotizacion({ categoria, comuna, descripcion, fotos } = {}) {
+    if (!categoria) return 'Elige una categoría';
+    if (!comuna) return 'Elige una comuna';
+    const texto = String(descripcion ?? '').trim();
+    if (texto.length < COTIZACION.descripcion.min) return `Cuenta qué necesitas (al menos ${COTIZACION.descripcion.min} caracteres)`;
+    if (texto.length > COTIZACION.descripcion.max) return `La descripción puede tener hasta ${COTIZACION.descripcion.max} caracteres`;
+    if (contieneContacto(texto)) return 'Quita los teléfonos, correos, enlaces o redes sociales de la descripción. Los datos de contacto se comparten recién después del primer servicio';
+    const n = fotos ?? 0;
+    if (n < 1) return 'Sube al menos una foto de lo que necesitas';
+    if (n > COTIZACION.fotosMax) return `Puedes subir hasta ${COTIZACION.fotosMax} fotos`;
+    return null;
+  }
+  // Revisa una oferta del prestador. Devuelve el primer problema o null.
+  function faltaEnOferta({ servicio, precio, nota } = {}) {
+    if (!servicio) return 'Elige uno de tus servicios activos';
+    const p = Number(precio);
+    if (!Number.isInteger(p) || p < COTIZACION.precio.min || p > COTIZACION.precio.max) return 'El precio tiene que estar entre $1.000 y $10.000.000';
+    const t = String(nota ?? '').trim();
+    if (t.length > COTIZACION.notaMax) return `La nota puede tener hasta ${COTIZACION.notaMax} caracteres`;
+    if (contieneContacto(t)) return 'Quita los teléfonos, correos, enlaces o redes sociales de la nota. Los datos de contacto se comparten recién después del primer servicio';
+    return null;
+  }
+  const ESTADOS_COTIZACION = { abierta: 'Recibiendo ofertas', contratada: 'Contratada', cerrada: 'Cerrada', vencida: 'Vencida' };
+  const ESTADOS_OFERTA = { enviada: 'Enviada', aceptada: 'Aceptada', no_elegida: 'No elegida', retirada: 'Retirada' };
+
   const motivosDe = categoria => MOTIVOS_GARANTIA[categoria] || [];
   const textoMotivo = codigo => Object.values(MOTIVOS_GARANTIA).flat().find(m => m.codigo === codigo)?.texto || null;
 
@@ -330,6 +370,7 @@ const REGLAS = (() => {
     RECARGA_MIN, RECARGA_MAX, RECARGAS_PENDIENTES_MAX, PAGO_CON_SALDO, ERROR_SOLO_SALDO,
     saldoAlcanza, errorSaldo, recargaValida, devolucionAlCancelar,
     CARGO_SERVICIO, REFERIDOS, totalAPagar, normalizarCodigo, codigoInvitacionValido,
+    COTIZACION, faltaEnCotizacion, faltaEnOferta, ESTADOS_COTIZACION, ESTADOS_OFERTA,
     CHILE, VIAJE, coordenadasValidas, redondearCoordenada, distanciaKm, distanciaVialKm, costoViaje, textoKm };
 })();
 
