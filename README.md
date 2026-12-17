@@ -129,6 +129,15 @@ Los montos están en una sola fila de la tabla `configuracion` (migración `2026
 - **Para evitar abusos:** nadie usa su propio código, cada cuenta usa un solo código, no vale invitarse mutuamente, ni cuentas con más de 7 días o que ya contrataron. No hay bono si el servicio lo hizo quien invitó (como independiente, técnico o en su empresa), si se devolvió todo o si el pedido es de menos de $10.000. Quien invita recibe como máximo 10 bonos en 30 días. Los bonos solo pagan servicios y no se retiran. `referidos_activos = false` apaga el programa.
 - El modo sin Supabase cobra el cargo, pero no tiene invitaciones, porque necesitan cuentas de verdad.
 
+### Reseñas con fotos
+
+Cuando el servicio queda confirmado (en garantía o cerrado), el cliente lo califica de 1 a 5, escribe un comentario y puede sumar hasta 4 fotos del trabajo terminado. Las fotos se ven en la ficha del servicio y en el perfil del prestador, y se abren en grande al tocarlas.
+
+- Antes de subirla, la app achica cada foto (1600 px el lado mayor) y la vuelve a guardar como JPEG (`js/fotos-resena.js`). Así pesa poco y pierde los datos ocultos de la cámara, como la ubicación GPS de la casa.
+- Van al bucket privado `resenas`, en `<id de la solicitud>/<uuid>.jpg`, con un máximo de 5 MB y solo JPEG (migración `20261217013700`). Sube fotos solo el cliente del servicio, mientras su reseña no está publicada, y hasta 8 archivos por servicio. Las rutas quedan en `resenas.fotos` y `validar_resena` revisa que cada una sea de ese servicio y ya esté subida.
+- Cualquiera ve las fotos de una reseña visible, con enlaces firmados que duran 6 horas. Si el administrador oculta la reseña (`resenas.visible = false`), sus fotos dejan de verse. Las fotos que se subieron y no quedaron en ninguna reseña no las ve nadie más que el cliente y el administrador.
+- `tests/sql/resenas_fotos.sql` prueba quién sube, ve y borra fotos, y `tests/fotos-resena.test.js` que los límites de la app calcen con la base.
+
 ### Motivos del reclamo de garantía
 
 Al reclamar la garantía, el cliente elige un motivo de una lista cerrada de 5 motivos por categoría y cuenta qué pasó. La lista está en tres lugares que deben calzar: `MOTIVOS_GARANTIA` en `js/reglas.js` (lo que ve la app), la tabla `motivos_garantia` (migración `20261213190000`) y la sección 11.4 de `docs/terminos-y-condiciones.md`, con la redacción formal. `node --test` revisa que los tres coincidan. El motivo queda en `reportes.motivo_garantia` y `reclamar_garantia(p_id, p_motivo, p_texto)` rechaza un motivo que no sea de la categoría del servicio. Los reclamos anteriores a este cambio quedan sin motivo.

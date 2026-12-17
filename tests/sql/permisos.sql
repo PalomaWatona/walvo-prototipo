@@ -78,7 +78,7 @@ insert into esperado
 select 'usuarios', 'UPDATE', unnest(array['nombre', 'telefono', 'foto_url', 'comuna_habitual_id'])
 union all select 'servicios', 'INSERT', unnest(array['prestador_id', 'categoria_id', 'nombre', 'incluye', 'precio_clp', 'unidad', 'duracion_min', 'activo', 'urgencia'])
 union all select 'servicios', 'UPDATE', unnest(array['categoria_id', 'nombre', 'incluye', 'precio_clp', 'unidad', 'duracion_min', 'activo', 'urgencia'])
-union all select 'resenas', 'INSERT', unnest(array['solicitud_id', 'autor_id', 'puntaje', 'comentario'])
+union all select 'resenas', 'INSERT', unnest(array['solicitud_id', 'autor_id', 'puntaje', 'comentario', 'fotos'])
 union all select 'documentos', 'INSERT', unnest(array['prestador_id', 'tipo', 'archivo_path'])
 union all select 'prestador_ubicaciones', 'INSERT', unnest(array['prestador_id', 'latitud', 'longitud', 'referencia', 'rendimiento_km_l'])
 union all select 'prestador_ubicaciones', 'UPDATE', unnest(array['prestador_id', 'latitud', 'longitud', 'referencia', 'rendimiento_km_l'])

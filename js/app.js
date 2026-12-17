@@ -304,7 +304,13 @@ function vistaServicios(q) {
 function bloqueResenas(pid, max = 5) {
   const rs = S.resenas.filter(r => r.prestadorId === pid).sort((a, b) => b.fecha.localeCompare(a.fecha)).slice(0, max);
   if (!rs.length) return '<p class="muted">Todavía no tiene reseñas.</p>';
-  return rs.map(r => `<div class="review"><div class="review-head"><span class="stars" aria-label="${r.puntaje} de 5">${estrellas(r.puntaje)}</span><strong>${esc(r.autor)}</strong><span class="muted small">${fFecha(r.fecha)}</span></div>${esc(r.comentario)}</div>`).join('');
+  return rs.map(r => `<div class="review"><div class="review-head"><span class="stars" aria-label="${r.puntaje} de 5">${estrellas(r.puntaje)}</span><strong>${esc(r.autor)}</strong><span class="muted small">${fFecha(r.fecha)}</span></div>${esc(r.comentario)}${fotosResena(r)}</div>`).join('');
+}
+// Fotos del trabajo terminado que subió el cliente: miniaturas que se abren en grande.
+function fotosResena(r) {
+  const fotos = (r.fotos || []).filter(u => /^(https:|data:image\/jpeg;base64,)/.test(u));
+  if (!fotos.length) return '';
+  return `<div class="review-fotos">${fotos.map((u, i) => `<button type="button" class="review-foto" data-action="ver-foto" data-src="${esc(u)}" data-autor="${esc(r.autor)}" aria-label="Ver foto ${i + 1} de ${fotos.length} del trabajo terminado"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join('')}</div>`;
 }
 
 /* ---------- mapa: dónde se hace el servicio y cuánto cuesta llegar ---------- */
@@ -639,6 +645,9 @@ function accionesCliente(r) {
       <form data-form="calificar" data-id="${r.id}">
         <div class="rate" role="radiogroup" aria-label="Puntaje">${[5, 4, 3, 2, 1].map(n => `<input type="radio" id="st${n}" name="puntaje" value="${n}"${n === 5 ? ' checked' : ''}><label for="st${n}" title="${n} de 5">★</label>`).join('')}</div>
         <label class="field"><span>Comentario</span><textarea name="comentario" required placeholder="Cuéntale a otros clientes cómo fue el servicio"></textarea></label>
+        <label class="field"><span>Fotos del trabajo terminado (opcional, hasta ${FOTOS_RESENA.MAX})</span><input type="file" name="fotos" accept="image/*" multiple data-previa="fotos-resena-${esc(r.id)}"></label>
+        <div class="fotos-previa" id="fotos-resena-${esc(r.id)}"></div>
+        <p class="muted small">Las fotos se publican junto a tu reseña. Evita que se vean caras, documentos o tu dirección.</p>
         <button class="btn primary">Publicar reseña</button></form></div>`;
   }
   if (r.estado === 'Garantía vigente') {
@@ -1418,6 +1427,15 @@ const ACCIONES = {
     try { await navigator.clipboard.writeText(campo.value); toast('Enlace copiado'); } catch (e) { campo.select(); }
     return NADA;
   },
+  'ver-foto'(el) {
+    const m = $('#modal');
+    m.innerHTML = `<div class="modal-body foto-grande">
+      <div class="modal-head"><h2 style="margin:0">Foto de ${esc(el.dataset.autor)}</h2><button type="button" class="icon-btn" data-action="cerrar-modal" aria-label="Cerrar">${ico('x')}</button></div>
+      <img src="${esc(el.dataset.src)}" alt="Foto del trabajo terminado que subió ${esc(el.dataset.autor)}">
+    </div>`;
+    if (!m.open) m.showModal();
+    return NADA;
+  },
   async 'ver-doc'(el) {
     const ventana = window.open('', '_blank');   // se abre antes de esperar, para que el navegador no la bloquee
     const url = await Datos.enlaceDocumento(el.dataset.ruta, el.dataset.bucket || 'documentos');
@@ -1459,7 +1477,13 @@ const FORMULARIOS = {
     if (!await Datos.confirmarCodigo(r, d.codigo)) { toast('El código no coincide. Pídelo de nuevo al cliente.', true); return; }
     toast(`Servicio confirmado. Se pagan ${fmt(desgloseDe(r).neto)} a tu cuenta.`);
   },
-  async calificar(f, d, r) { await Datos.calificar(r, Number(d.puntaje), d.comentario); toast('Reseña publicada'); },
+  async calificar(f, d, r) {
+    const fotos = Array.from(f.querySelector('input[name="fotos"]')?.files || []);
+    const problema = FOTOS_RESENA.revisar(fotos);
+    if (problema) { toast(problema, true); return NADA; }
+    await Datos.calificar(r, Number(d.puntaje), d.comentario, fotos);
+    toast(fotos.length ? 'Reseña publicada con tus fotos' : 'Reseña publicada');
+  },
   async 'recarga-transferencia'(f, d) {
     await Datos.avisarTransferencia(Number(d.monto), (d.referencia || '').trim());
     toast('Aviso enviado. Abonaremos tu saldo cuando veamos la transferencia.');
@@ -1579,6 +1603,17 @@ $('#rol').addEventListener('change', e => {
   ir(inicioRol(S.rol));
 });
 $('#modal').addEventListener('click', e => { if (e.target.id === 'modal') e.target.close(); });
+// Vista previa de las fotos elegidas para una reseña.
+document.addEventListener('change', e => {
+  const campo = e.target.closest('input[type="file"][data-previa]');
+  const previa = campo && document.getElementById(campo.dataset.previa);
+  if (!previa) return;
+  previa.querySelectorAll('img').forEach(i => URL.revokeObjectURL(i.src));
+  const archivos = Array.from(campo.files || []);
+  const problema = FOTOS_RESENA.revisar(archivos);
+  if (problema) { toast(problema, true); campo.value = ''; previa.replaceChildren(); return; }
+  previa.replaceChildren(...archivos.map(a => Object.assign(document.createElement('img'), { src: URL.createObjectURL(a), alt: a.name })));
+});
 
 /* ---------- inicio ---------- */
 document.documentElement.dataset.theme = localStorage.getItem(STORE + '-tema')

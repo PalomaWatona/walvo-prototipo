@@ -407,6 +407,13 @@ input:focus, select:focus, textarea:focus { border-color: var(--cobalto); }
 .review { border-top: 1px solid var(--linea); padding: 14px 0; }
 .review:first-of-type { border-top: 0; padding-top: 4px; }
 .review-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; margin-bottom: 2px; }
+.review-fotos, .fotos-previa { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.fotos-previa:empty { display: none; }
+.review-foto { padding: 0; border: 1px solid var(--linea); border-radius: var(--r-sm); overflow: hidden; background: var(--papel); cursor: zoom-in; line-height: 0; }
+.review-foto img, .fotos-previa img { width: 84px; height: 84px; object-fit: cover; display: block; }
+.fotos-previa img { border: 1px solid var(--linea); border-radius: var(--r-sm); }
+.review-foto:focus-visible { outline: 2px solid var(--cobalto); outline-offset: 2px; }
+.foto-grande img { display: block; max-width: 100%; max-height: 75vh; margin: 12px auto 0; border-radius: var(--r-sm); }
 .prov-card { display: flex; gap: 16px; align-items: flex-start; }
 .price-big { font-size: 2.4rem; font-weight: 800; letter-spacing: -.035em; line-height: 1; font-variant-numeric: tabular-nums; }
 
