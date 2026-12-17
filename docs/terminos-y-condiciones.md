@@ -383,7 +383,7 @@ Los datos solo se usan para los fines para los que se recolectaron (artículo 9 
 
 18.3. **Consentimiento.** Al aceptar estos términos autorizas expresamente el tratamiento de tus datos para los fines indicados. Puedes revocar esa autorización por escrito; la revocación no tiene efecto retroactivo (artículo 4 de la Ley 19.628).
 
-18.4. **Quién más ve tus datos.** El prestador ve el nombre, la dirección y las indicaciones del cliente de cada solicitud. El cliente ve el nombre, el RUT y la calificación del prestador. Los documentos de verificación solo los ve el equipo de Walvo. Los datos se guardan en servidores de **Supabase** en São Paulo, Brasil, y los correos se envían con **Resend** **[CONFIRMAR PROVEEDORES Y PAÍSES]**. Walvo no vende tus datos.
+18.4. **Quién más ve tus datos.** El prestador ve el nombre, la dirección y las indicaciones del cliente de cada solicitud. Cualquier visitante ve el nombre y la calificación del prestador; el RUT del prestador solo lo ve el cliente que lo contrata. Los documentos de verificación solo los ve el equipo de Walvo. Los datos se guardan en servidores de **Supabase** en São Paulo, Brasil, y los correos se envían con **Resend** **[CONFIRMAR PROVEEDORES Y PAÍSES]**. Walvo no vende tus datos.
 
 18.5. **Seguridad.** Walvo cuida tus datos con la debida diligencia (artículo 11 de la Ley 19.628). Los documentos se guardan en almacenamiento privado y el acceso a cada dato se limita a quien lo necesita.
 

@@ -205,7 +205,7 @@ function vistaInicio() {
       <div class="ticket-top">
         <span class="ticket-cat">${ico('aseo')} Hogar y limpieza</span>
         <span class="ticket-title">Aseo residencial, bloque de 4 horas</span>
-        <span class="muted small">Brillo Hogar SpA, RUT 77.111.222-3</span>
+        <span class="muted small">Brillo Hogar SpA</span>
         <div style="margin-top:14px">
           <div class="ticket-row"><span class="muted">Fecha</span><span>Sábado, 10:00</span></div>
           <div class="ticket-row"><span class="muted">Tu pago</span><span class="badge info">${ico('lock')} Guardado en custodia</span></div>
@@ -229,7 +229,7 @@ function vistaInicio() {
   <section class="section">
     <div class="section-head"><h2>Cómo funciona</h2></div>
     <ol class="steps">
-      <li><span class="n">1</span><h3>Elige con el precio a la vista</h3><p>Ves cuánto pagarás antes de contratar, y el nombre y RUT de quien te atiende.</p></li>
+      <li><span class="n">1</span><h3>Elige con el precio a la vista</h3><p>Ves cuánto pagarás y quién te atiende antes de contratar. Al contratar, ves también su RUT.</p></li>
       <li><span class="n">2</span><h3>Paga en la app</h3><p>Tu dinero queda en custodia. Si nadie acepta a tiempo, te lo devolvemos completo.</p></li>
       <li><span class="n">3</span><h3>Confirma con tu código</h3><p>Al terminar el trabajo entregas tu código de 4 dígitos y recién ahí se libera el pago.</p></li>
       <li><span class="n">4</span><h3>Quedas con garantía</h3><p>Durante ${DIAS_GARANTIA} días, si algo quedó mal, reclamas desde la app y se repite sin costo de mano de obra.</p></li>
@@ -422,7 +422,7 @@ function vistaServicio(id) {
         <h2>Quién te atiende</h2>
         <div class="prov-card">${avatar(p, true)}<div>
           <a href="#/prestador/${p.id}"><strong style="font-size:1.15rem">${esc(p.nombre)}</strong></a>
-          <div class="muted small">RUT ${esc(p.rut)}, en Walvo desde ${p.desde}</div>
+          <div class="muted small">En Walvo desde ${p.desde}</div>
           <div class="tags" style="margin-top:8px">${selloPrestador(p)}</div></div></div>
         <p style="margin-top:16px">${esc(p.bio)}</p>
         <p class="muted small" style="margin:0">Atiende en ${p.comunas.join(', ')}.</p>
@@ -453,7 +453,7 @@ function vistaPrestador(id) {
   <div class="card">
     <div class="prov-card">${avatar(p, true)}<div>
       <h1 style="font-size:2rem;margin:0 0 4px">${esc(p.nombre)}</h1>
-      <div class="muted">RUT ${esc(p.rut)}, en Walvo desde ${p.desde}</div>
+      <div class="muted">En Walvo desde ${p.desde}</div>
       <div class="tags" style="margin-top:10px">${selloPrestador(p)}${notaRating(p)}</div></div></div>
     <p style="margin:18px 0 12px;max-width:65ch">${esc(p.bio)}</p>
     <dl class="kv"><dt>Comunas</dt><dd>${p.comunas.join(', ')}</dd>
@@ -733,7 +733,7 @@ function vistaReserva(id) {
         <h1 style="font-size:clamp(1.6rem,3vw,2.2rem);margin-top:10px">${esc(s.nombre)}</h1>
         ${stepper(r)}
         <dl class="kv" style="margin-top:20px">
-          <dt>Prestador</dt><dd>${esc(p.nombre)}, RUT ${esc(p.rut)}</dd>
+          <dt>Prestador</dt><dd>${esc(p.nombre)}${p.rut ? `, RUT ${esc(p.rut)}` : ''}</dd>
           ${r.tecnico ? `<dt>Técnico</dt><dd>${esc(r.tecnico)}</dd>` : ''}
           <dt>Cliente</dt><dd>${esc(r.clienteNombre)}</dd>
           <dt>Fecha</dt><dd>${fFecha(r.fecha)} a las ${r.hora}</dd>
@@ -868,7 +868,7 @@ function vistaPostulacion() {
   return `<div style="max-width:780px;margin:0 auto">
     <div class="prov-card page-head" style="align-items:center">${avatar(p, true)}<div>
       <h1 style="font-size:2rem;margin:0 0 6px">${esc(p.nombre)}</h1>
-      <div class="tags"><span class="badge ${p.tipo === 'empresa' ? 'emp' : ''}">${p.tipo === 'empresa' ? 'Empresa' : 'Independiente'}</span><span class="badge">RUT ${esc(p.rut)}</span></div></div></div>
+      <div class="tags"><span class="badge ${p.tipo === 'empresa' ? 'emp' : ''}">${p.tipo === 'empresa' ? 'Empresa' : 'Independiente'}</span>${p.rut ? `<span class="badge">RUT ${esc(p.rut)}</span>` : ''}</div></div></div>
     <div class="card"><div class="note ${estado[0]}"><strong>${estado[1]}.</strong> ${estado[2]}</div>
       <dl class="kv" style="margin-top:16px"><dt>Categorías</dt><dd>${p.categorias.map(c => categoria(c).nombre).join(', ') || 'Sin categorías'}</dd>
       <dt>Comunas</dt><dd>${p.comunas.join(', ') || 'Sin comunas'}</dd></dl></div>
@@ -905,7 +905,7 @@ function vistaPanel(tab) {
   const mias = S.reservas.filter(r => r.prestadorId === p.id).sort((a, b) => numeroPedido(b) - numeroPedido(a));
   const cab = `<div class="prov-card page-head" style="align-items:center">${avatar(p, true)}<div>
     <h1 style="font-size:2rem;margin:0 0 6px">${esc(p.nombre)}</h1>
-    <div class="tags">${selloPrestador(p)}${esTecnico ? `<span class="badge">${ico('user')} Técnico: ${esc(SESION.usuario.nombre)}</span>` : p.tipo === 'empresa' ? `<span class="badge">${ico('team')} ${p.equipo.length} técnicos</span>` : ''}${p.estado !== 'aprobado' ? '<span class="badge warn">Verificación pendiente</span>' : ''}<span class="badge">RUT ${esc(p.rut)}</span></div></div></div>`;
+    <div class="tags">${selloPrestador(p)}${esTecnico ? `<span class="badge">${ico('user')} Técnico: ${esc(SESION.usuario.nombre)}</span>` : p.tipo === 'empresa' ? `<span class="badge">${ico('team')} ${p.equipo.length} técnicos</span>` : ''}${p.estado !== 'aprobado' ? '<span class="badge warn">Verificación pendiente</span>' : ''}${p.rut ? `<span class="badge">RUT ${esc(p.rut)}</span>` : ''}</div></div></div>`;
   let cuerpo = '';
   if (tab === 'solicitudes') {
     const grupos = [

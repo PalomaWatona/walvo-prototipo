@@ -63,8 +63,8 @@ select set_config('request.jwt.claims', '{"role":"anon"}', true);
 select pruebas.debe_fallar('anon cambia prestadores_publicos',
   $q$update prestadores_publicos set calificacion_prom = 1$q$);
 select pruebas.debe_fallar('anon crea un prestador aprobado por prestadores_publicos',
-  $q$insert into prestadores_publicos (id, tipo, rut, nombre_visible, estado_verificacion)
-     values (gen_random_uuid(), 'independiente', '99.999.990-K', 'Falso', 'aprobado')$q$);
+  $q$insert into prestadores_publicos (id, tipo, nombre_visible, estado_verificacion)
+     values (gen_random_uuid(), 'independiente', 'Falso', 'aprobado')$q$);
 select pruebas.debe_fallar('anon borra por prestadores_publicos', $q$delete from prestadores_publicos$q$);
 select pruebas.debe_fallar('anon lee el código cifrado', $q$select codigo_conf_hash from solicitudes$q$);
 
