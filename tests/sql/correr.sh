@@ -21,6 +21,7 @@ sql -f "$raiz/tests/sql/seguridad.sql"
 sql -f "$raiz/tests/sql/cargo_y_referidos.sql"
 sql -f "$raiz/tests/sql/urgencias.sql"
 sql -f "$raiz/tests/sql/mapa.sql"
+sql -f "$raiz/tests/sql/resenas_fotos.sql"   # reseñas con fotos
 sql -f "$raiz/tests/sql/bencina.sql"
 sql -f "$raiz/tests/sql/permisos.sql"
 sql -f "$raiz/tests/sql/postulacion.sql"

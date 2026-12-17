@@ -312,11 +312,13 @@ La Garantía Walvo es un beneficio adicional y no reemplaza ni limita los derech
 
 ## 14. Reseñas
 
-14.1. Solo puede publicar una reseña el cliente que contrató y pagó un servicio confirmado, y solo una por servicio, con un puntaje de 1 a 5 estrellas y un comentario.
+14.1. Solo puede publicar una reseña el cliente que contrató y pagó un servicio confirmado, y solo una por servicio, con un puntaje de 1 a 5 estrellas, un comentario y, si quiere, hasta 4 fotos del trabajo terminado.
 
 14.2. La calificación del prestador es el promedio de sus reseñas visibles.
 
 14.3. Las reseñas deben referirse a la experiencia real con el servicio. Walvo puede ocultar una reseña que contenga insultos, datos personales de terceros, publicidad, contenido ilegal o información falsa, y lo informará a su autor. Walvo no oculta reseñas por ser negativas. **[CRITERIOS DE MODERACIÓN POR CONFIRMAR]**
+
+14.4. Las fotos de una reseña se publican junto a ella y cualquier visitante puede verlas. Deben mostrar el trabajo realizado y no deben mostrar caras, documentos, direcciones ni otros datos personales. Antes de publicarlas, la plataforma les quita los datos de ubicación que guarda la cámara. Si Walvo oculta una reseña, también deja de mostrar sus fotos. Al publicarlas, el cliente autoriza a Walvo a mostrarlas en la plataforma mientras la reseña esté visible. **[REVISAR LICENCIA DE USO DE LAS FOTOS]**
 
 ## 15. Reportes, conducta y suspensión
 

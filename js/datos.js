@@ -382,9 +382,15 @@ const Local = {
     r.mensajes.push({ autor, texto, fecha });
     return false;
   },
-  async calificar(r, puntaje, comentario) {
+  // En el navegador las fotos se guardan más chicas (800 px), como texto, para no llenar el almacenamiento local.
+  async calificar(r, puntaje, comentario, archivos = []) {
+    const fotos = [];
+    for (const a of archivos) {
+      const blob = await FOTOS_RESENA.preparar(a, 800);
+      fotos.push(await new Promise((ok, mal) => { const l = new FileReader(); l.onload = () => ok(l.result); l.onerror = mal; l.readAsDataURL(blob); }));
+    }
     r.calificado = true;
-    S.resenas.push({ prestadorId: r.prestadorId, autor: 'Camila R.', puntaje, comentario, fecha: new Date().toISOString(), nueva: true });
+    S.resenas.push({ prestadorId: r.prestadorId, autor: 'Camila R.', puntaje, comentario, fotos, fecha: new Date().toISOString(), nueva: true });
   },
   async enviarPostulacion(f, d) {
     const fd = new FormData(f);
@@ -568,7 +574,9 @@ const Nube = {
       id: s.id, prestadorId: s.prestador_id, cat: slugDe[s.categoria_id], nombre: s.nombre, precio: s.precio_clp, unidad: s.unidad,
       duracionMin: s.duracion_min, incluye: (s.incluye || '').split('\n').filter(Boolean), activo: s.activo, urgencia: !!s.urgencia,
     })));
-    S.resenas = res.map(r => ({ prestadorId: r.prestador_id, autor: r.autor, puntaje: r.puntaje, comentario: r.comentario, fecha: r.creado_en }));
+    const enlace = await this.enlacesFotos(res.flatMap(r => r.fotos || []));
+    S.resenas = res.map(r => ({ prestadorId: r.prestador_id, autor: r.autor, puntaje: r.puntaje, comentario: r.comentario, fecha: r.creado_en,
+      fotos: (r.fotos || []).map(f => enlace[f]).filter(Boolean) }));
     S.reservas = []; S.postulaciones = [];
     Object.assign(BILLETERA, { saldo: 0 }); reemplazar(BILLETERA.movimientos, []); reemplazar(BILLETERA.recargas, []);
     reemplazar(RECARGAS_POR_REVISAR, []);
@@ -754,8 +762,32 @@ const Nube = {
   reclamar(r, motivo, texto) { return this.rpc('reclamar_garantia', { p_id: r.id, p_motivo: motivo, p_texto: texto }); },
   resolver(r, res) { return this.rpc('resolver_reclamo', { p_id: r.id, p_resultado: res }); },
   mensaje(r, texto) { return this.rpc('enviar_mensaje', { p_id: r.id, p_texto: texto }); },
-  calificar(r, puntaje, comentario) {
-    return this.q(this.sb.from('resenas').insert({ solicitud_id: r.id, autor_id: SESION.usuario.id, puntaje, comentario }));
+  // Las fotos se suben primero al bucket "resenas" (carpeta de la solicitud) y la reseña lleva sus rutas.
+  // Si la reseña no se publica, se borran las fotos que alcanzaron a subir.
+  async calificar(r, puntaje, comentario, archivos = []) {
+    const fotos = [];
+    try {
+      for (const a of archivos) {
+        const blob = await FOTOS_RESENA.preparar(a);
+        const ruta = `${r.id}/${crypto.randomUUID()}.jpg`;
+        await this.q(this.sb.storage.from('resenas').upload(ruta, blob, { contentType: FOTOS_RESENA.TIPO }));
+        fotos.push(ruta);
+      }
+      const resena = { solicitud_id: r.id, autor_id: SESION.usuario.id, puntaje, comentario };
+      if (fotos.length) resena.fotos = fotos;   // sin fotos, la reseña funciona igual con una base sin la migración
+      await this.q(this.sb.from('resenas').insert(resena));
+    } catch (e) {
+      if (fotos.length) await this.sb.storage.from('resenas').remove(fotos).catch(() => {});
+      throw e;
+    }
+  },
+  // Enlaces firmados para las fotos de las reseñas visibles (el bucket es privado). Si falla, las reseñas se muestran sin fotos.
+  async enlacesFotos(rutas) {
+    if (!rutas.length) return {};
+    try {
+      const data = await this.q(this.sb.storage.from('resenas').createSignedUrls(rutas, 6 * 3600));
+      return Object.fromEntries(data.filter(d => d.signedUrl && !d.error).map(d => [d.path, d.signedUrl]));
+    } catch (e) { console.warn('No se pudieron cargar las fotos de las reseñas', e); return {}; }
   },
   // Formulario público para ofrecer servicios: no crea cuenta. La postulación queda pendiente, los documentos van al
   // bucket privado "postulaciones" y se le avisa por correo al administrador (Edge Function avisar-postulacion).

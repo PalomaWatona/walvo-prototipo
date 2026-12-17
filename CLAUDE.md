@@ -1,6 +1,6 @@
 # Walvo · resumen para Claude
 
-Este archivo es para que Claude (Claude Code o Claude Desktop) entienda el proyecto al abrir la carpeta: qué es, qué se construyó, qué está decidido y qué falta. El detalle técnico completo está en `README.md`; aquí va lo esencial. Actualizado al 14 de diciembre de 2026, con `main` en el PR #23.
+Este archivo es para que Claude (Claude Code o Claude Desktop) entienda el proyecto al abrir la carpeta: qué es, qué se construyó, qué está decidido y qué falta. El detalle técnico completo está en `README.md`; aquí va lo esencial. Actualizado al 16 de diciembre de 2026, con `main` en el PR #26 y el PR #27 (reseñas con fotos) abierto.
 
 ## Antes de tocar nada
 
@@ -22,6 +22,7 @@ css/styles.css
 js/app.js             pantallas
 js/datos.js           capa de datos: Supabase o navegador
 js/reglas.js          reglas de negocio compartidas (comisión, retención, plazos, urgencias, cargo, referidos)
+js/fotos-resena.js    revisa, achica y limpia las fotos de las reseñas antes de subirlas
 js/mapa.js            mapa (Leaflet + OpenStreetMap) y búsqueda de direcciones (Nominatim)
 js/calendario.js      calendario de disponibilidad
 js/data.js            datos de ejemplo (también generan supabase/seed.sql)
@@ -37,8 +38,8 @@ tests/                pruebas de JS (node --test) y de SQL (tests/sql/)
 Cómo correrlo y probarlo:
 
 - Servir la carpeta: `npx http-server . -p 8080`.
-- `node --test`: reglas, Edge Functions, mapa y que los archivos calcen entre sí (93 pruebas al 14 de diciembre).
-- `tests/sql/correr.sh`: aplica todas las migraciones y el seed en un Postgres local temporal (15 o más nuevo) y corre `seguridad.sql`, `cargo_y_referidos.sql`, `urgencias.sql`, `mapa.sql`, `bencina.sql`, `permisos.sql`, `postulacion.sql` y `rut.sql`.
+- `node --test`: reglas, Edge Functions, mapa y que los archivos calcen entre sí (100 pruebas al 16 de diciembre, con el PR #27).
+- `tests/sql/correr.sh`: aplica todas las migraciones y el seed en un Postgres local temporal (15 o más nuevo) y corre `seguridad.sql`, `cargo_y_referidos.sql`, `urgencias.sql`, `mapa.sql`, `bencina.sql`, `permisos.sql`, `postulacion.sql`, `rut.sql` y `resenas_fotos.sql`. `mapa.sql` se niega a correr cerca de la medianoche de Chile; en ese rato, córrelo más tarde.
 - Si cambias `js/data.js`, regenera el seed con `node scripts/generar-seed.mjs`.
 - Al cambiar `js/` o `css/`, sube la versión de los archivos en `index.html` para que el navegador no use los viejos.
 
@@ -62,6 +63,13 @@ Todos fusionados en `main`.
 14. **#20:** la API (`anon`, `authenticated`) ya no escribe directo en las tablas salvo columnas puntuales; supabase-js fijado en 2.120.0 con copia propia; el enlace del aviso de postulación sale solo del secreto `SITIO_URL`.
 15. **#21 y #22:** búsqueda de direcciones más tolerante: limpia lo escrito, prueba varias consultas, ofrece opciones y también busca sin «Pasaje» o «Calle» adelante.
 16. **#23:** el prestador edita nombre, precio, unidad, duración y qué incluye de un servicio desde «Mis servicios» (sin migración; los pedidos pagados conservan su precio).
+17. **#24:** este archivo, `CLAUDE.md`.
+18. **#25:** quien postula como prestador tiene que detallar el servicio que va a prestar (entre 10 y 500 caracteres).
+19. **#26:** el RUT del prestador deja de ser público: solo lo ven el propio prestador, un administrador y el cliente que tiene o tuvo una solicitud con él. La API tampoco lee ya `prestadores.comision_pct` ni `cuenta_pasarela_id`, así que la comisión de cada prestador no es pública. La ficha del servicio y el perfil ya no muestran el RUT; el detalle del pedido sí.
+
+En revisión, sin fusionar:
+
+- **#27, reseñas con fotos** (rama `claude/project-thread-jlotvo`, migración `20261217013700_fotos_en_resenas.sql`): el cliente suma hasta 4 fotos del trabajo terminado a su reseña. Se ven en la ficha del servicio y en el perfil del prestador. Detalle en la sección «Reseñas con fotos» del README.
 
 ## Decisiones de negocio vigentes
 
@@ -74,6 +82,8 @@ Todos fusionados en `main`.
 - **Anticipación para contratar:** 2 horas (30 minutos en urgencias). Urgencias solo en Veterinaria a domicilio, Reparaciones del hogar y Automotriz.
 - **Cancelación:** gratis mientras el prestador no acepta o hasta 24 horas antes; después se devuelve la mitad.
 - **Estimado de bencina:** 10 km por litro por defecto, distancia por calle como línea recta por 1,3. Precio de la CNE por comuna o promedio del país; si no hay descarga, precio de respaldo fijo de $1.510. Todo en `config_viaje`, editable sin tocar código.
+- **Reseñas:** una por servicio confirmado, solo del cliente que lo contrató, puntaje de 1 a 5 y comentario, con hasta 4 fotos opcionales (JPEG de hasta 5 MB, bucket privado `resenas`). La app achica las fotos y les quita los datos de la cámara, como la ubicación GPS. Si el administrador oculta una reseña, sus fotos dejan de verse.
+- **Datos públicos del prestador:** nombre, descripción, calificación, comunas y categorías. El RUT y la comisión no son públicos.
 - Los números de `js/reglas.js` y los de la base deben calzar; `node --test` lo revisa.
 
 ## Pendientes conocidos
@@ -85,4 +95,6 @@ Todos fusionados en `main`.
 - **Webpay:** corre en el ambiente de integración (prueba) de Transbank. Para dinero real faltan el contrato y las llaves (`TBK_AMBIENTE=produccion`, `TBK_CODIGO_COMERCIO`, `TBK_API_KEY`), los datos bancarios reales en `CUENTA_WALVO` de `js/app.js` (hoy entre corchetes), revisar recargas de Webpay que quedan pendientes y la revisión legal del saldo (Ley 20.950).
 - **Cuentas de demostración:** las 36 cuentas `@walvo.test` del seed están en la base viva con una clave al azar; para entrar con ellas se pone una clave con el `update` del README. Hay que borrarlas antes de cargar datos reales.
 - **Términos y condiciones:** son un borrador para revisión legal.
+- **Fotos de reseñas sin usar:** si un cliente sube fotos y no publica la reseña, quedan en el bucket `resenas` (nadie más que él y el administrador las ve). Todavía no hay una tarea que las borre.
+- **Moderación de reseñas:** no hay pantalla para ocultar una reseña; hoy se hace con `update resenas set visible = false` en Supabase. Los criterios de moderación están por confirmar en los términos.
 - **Proveedor de mapas:** Nominatim y OpenStreetMap sirven para el prototipo (una búsqueda por segundo para toda la app); con más volumen conviene un proveedor con contrato o clave.
