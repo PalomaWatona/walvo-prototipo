@@ -469,3 +469,34 @@ test('postulación: el formulario, la capa de datos y la base piden el mismo det
   assert.match(sql, new RegExp(`char_length\\(v_detalle\\) > ${R.DETALLE_SERVICIO.max}\\b`));
   assert.match(sql, new RegExp(`servicio_detalle text check \\(char_length\\(servicio_detalle\\) <= ${R.DETALLE_SERVICIO.max}\\)`));
 });
+
+test('cotizar con fotos: las reglas del navegador calzan con la migración', () => {
+  const sql = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261217050000_cotizar_con_fotos.sql'), 'utf8');
+  const C = R.COTIZACION;
+  assert.match(sql, new RegExp(`char_length\\(descripcion\\) between ${C.descripcion.min} and ${C.descripcion.max}`));
+  assert.match(sql, new RegExp(`precio_clp between ${C.precio.min} and ${C.precio.max}`));
+  assert.match(sql, new RegExp(`char_length\\(nota\\) <= ${C.notaMax}`));
+  assert.match(sql, new RegExp(`n between 1 and ${C.fotosMax}`));
+  assert.match(sql, new RegExp(`'cotizaciones', false, ${C.fotoBytesMax},`));
+  assert.match(sql, new RegExp(`now\\(\\) \\+ interval '${C.diasVigencia} days'`));
+  assert.match(sql, new RegExp(`>= ${C.abiertasMax} then\\s+raise exception 'Ya tienes ${C.abiertasMax} cotizaciones abiertas`));
+  assert.match(sql, new RegExp(`>= ${C.porDiaMax} then\\s+raise exception 'Ya pediste ${C.porDiaMax} cotizaciones hoy`));
+  assert.match(sql, new RegExp(`::date \\+ ${C.diasFechaDeseada}\\)`));
+});
+
+test('cotizar con fotos: revisa la descripción, las fotos y la oferta antes de enviar', () => {
+  const ok = { categoria: 7, comuna: 1, descripcion: 'Mi perro cojea de la pata trasera', fotos: 2 };
+  assert.equal(R.faltaEnCotizacion(ok), null);
+  for (const [cambio, error] of [
+    [{ categoria: null }, /categoría/], [{ comuna: '' }, /comuna/], [{ descripcion: '  cojea  ' }, /al menos 10/],
+    [{ descripcion: 'x'.repeat(1001) }, /1000/], [{ descripcion: 'Mi perro cojea, llámame al +56 9 8765 4321' }, /teléfonos/],
+    [{ fotos: 0 }, /al menos una foto/], [{ fotos: 6 }, /hasta 5 fotos/],
+  ]) assert.match(R.faltaEnCotizacion({ ...ok, ...cambio }) || '', error, JSON.stringify(cambio));
+  const oferta = { servicio: 'abc', precio: 28000, nota: 'Incluye revisión' };
+  assert.equal(R.faltaEnOferta(oferta), null);
+  assert.equal(R.faltaEnOferta({ ...oferta, nota: '' }), null);
+  for (const [cambio, error] of [
+    [{ servicio: '' }, /servicios/], [{ precio: 500 }, /entre/], [{ precio: 1500.5 }, /entre/], [{ precio: 10000001 }, /entre/],
+    [{ nota: 'x'.repeat(501) }, /500/], [{ nota: 'Escríbeme a vet@ejemplo.cl' }, /correos/],
+  ]) assert.match(R.faltaEnOferta({ ...oferta, ...cambio }) || '', error, JSON.stringify(cambio));
+});
