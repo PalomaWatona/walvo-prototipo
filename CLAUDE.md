@@ -1,6 +1,6 @@
 # Walvo · resumen para Claude
 
-Este archivo es para que Claude (Claude Code o Claude Desktop) entienda el proyecto al abrir la carpeta: qué es, qué se construyó, qué está decidido y qué falta. El detalle técnico completo está en `README.md`; aquí va lo esencial. Actualizado al 16 de diciembre de 2026, con `main` en el PR #26 y el PR de reseñas con fotos abierto.
+Este archivo es para que Claude (Claude Code o Claude Desktop) entienda el proyecto al abrir la carpeta: qué es, qué se construyó, qué está decidido y qué falta. El detalle técnico completo está en `README.md`; aquí va lo esencial. Actualizado al 16 de diciembre de 2026, con `main` en el PR #26 y el PR #27 (reseñas con fotos) abierto.
 
 ## Antes de tocar nada
 
@@ -38,7 +38,7 @@ tests/                pruebas de JS (node --test) y de SQL (tests/sql/)
 Cómo correrlo y probarlo:
 
 - Servir la carpeta: `npx http-server . -p 8080`.
-- `node --test`: reglas, Edge Functions, mapa y que los archivos calcen entre sí (100 pruebas al 16 de diciembre, con el PR de reseñas con fotos).
+- `node --test`: reglas, Edge Functions, mapa y que los archivos calcen entre sí (100 pruebas al 16 de diciembre, con el PR #27).
 - `tests/sql/correr.sh`: aplica todas las migraciones y el seed en un Postgres local temporal (15 o más nuevo) y corre `seguridad.sql`, `cargo_y_referidos.sql`, `urgencias.sql`, `mapa.sql`, `bencina.sql`, `permisos.sql`, `postulacion.sql`, `rut.sql` y `resenas_fotos.sql`. `mapa.sql` se niega a correr cerca de la medianoche de Chile; en ese rato, córrelo más tarde.
 - Si cambias `js/data.js`, regenera el seed con `node scripts/generar-seed.mjs`.
 - Al cambiar `js/` o `css/`, sube la versión de los archivos en `index.html` para que el navegador no use los viejos.
@@ -69,7 +69,7 @@ Todos fusionados en `main`.
 
 En revisión, sin fusionar:
 
-- **Reseñas con fotos** (rama `claude/project-thread-jlotvo`, migración `20261217013700_fotos_en_resenas.sql`): el cliente suma hasta 4 fotos del trabajo terminado a su reseña. Se ven en la ficha del servicio y en el perfil del prestador. Detalle en la sección «Reseñas con fotos» del README.
+- **#27, reseñas con fotos** (rama `claude/project-thread-jlotvo`, migración `20261217013700_fotos_en_resenas.sql`): el cliente suma hasta 4 fotos del trabajo terminado a su reseña. Se ven en la ficha del servicio y en el perfil del prestador. Detalle en la sección «Reseñas con fotos» del README.
 
 ## Decisiones de negocio vigentes
 
